@@ -2,49 +2,108 @@
 
 namespace App\Console\Commands;
 
+use App\Services\R6Data\ImportManager;
 use Illuminate\Console\Command;
+use Throwable;
 
 class ImportR6Data extends Command
 {
     protected $signature = 'r6:import
-        {--year= : Only import one specific year}
-        {--from=2017 : Start year}
-        {--to=2026 : End year}
-        {--source=all : Data source}
-        {--fresh : Clear imported R6 event data first}';
+        {--year=}
+        {--from=2017}
+        {--to=2026}';
 
     protected $description =
         'Import historical Rainbow Six esports data';
 
-    public function handle(): int
-    {
-        $from = (int) $this->option('from');
-        $to = (int) $this->option('to');
+    public function handle(
+        ImportManager $manager
+    ): int {
+        try {
 
-        if ($this->option('year')) {
-            $from = $to = (int) $this->option('year');
-        }
+            if ($this->option('year')) {
 
-        $this->info(
-            "Importing Rainbow Six data {$from}-{$to}"
-        );
+                $year = (int) $this->option('year');
 
-        for ($year = $from; $year <= $to; $year++) {
+                return $this->importYear(
+                    $manager,
+                    $year
+                );
+            }
+
+            $from = (int) $this->option('from');
+            $to = (int) $this->option('to');
+
+            for ($year = $from; $year <= $to; $year++) {
+
+                $result = $this->importYear(
+                    $manager,
+                    $year
+                );
+
+                if ($result !== self::SUCCESS) {
+                    return $result;
+                }
+            }
+
+            return self::SUCCESS;
+
+        } catch (Throwable $exception) {
 
             $this->newLine();
 
-            $this->info("Year {$year}");
+            $this->error(
+                'R6 import failed.'
+            );
 
-            /*
-             * Wird gleich durch unseren
-             * Import-Service ersetzt.
-             */
+            $this->error(
+                $exception->getMessage()
+            );
 
+            if ($this->output->isVerbose()) {
+                $this->newLine();
+
+                $this->line(
+                    $exception->getTraceAsString()
+                );
+            }
+
+            return self::FAILURE;
         }
+    }
+
+    private function importYear(
+        ImportManager $manager,
+        int $year
+    ): int {
+        $this->newLine();
+
+        $this->info(
+            "=== R6 Import {$year} ==="
+        );
+
+        $result = $manager->importYear(
+            $year,
+            function (string $message): void {
+                $this->line(
+                    "  {$message}"
+                );
+            }
+        );
 
         $this->newLine();
 
-        $this->info('Import finished.');
+        $this->info(
+            "Events imported: {$result['events']}"
+        );
+
+        $this->info(
+            "Teams imported: {$result['rosters']}"
+        );
+
+        $this->info(
+            "Player stats imported: {$result['stats']}"
+        );
 
         return self::SUCCESS;
     }

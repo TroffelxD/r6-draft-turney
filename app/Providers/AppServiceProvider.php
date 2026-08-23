@@ -2,21 +2,24 @@
 
 namespace App\Providers;
 
+use App\Services\R6Data\ImportManager;
+use App\Services\R6Data\Importers\JsonProvider;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        $this->app->singleton(
+            ImportManager::class,
+            function ($app) {
+                return new ImportManager([
+                    $app->make(JsonProvider::class),
+                ]);
+            }
+        );
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         //
