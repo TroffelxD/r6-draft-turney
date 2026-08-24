@@ -4,7 +4,6 @@ namespace App\Services\R6Data;
 
 use App\Models\Event;
 use App\Models\EventTeamPlayer;
-use App\Models\Player;
 use App\Models\PlayerEventStat;
 
 class PlayerStatImportService
@@ -20,19 +19,15 @@ class PlayerStatImportService
                 continue;
             }
 
-            $player = Player::query()
-                ->whereRaw(
-                    'LOWER(nickname) = ?',
-                    [mb_strtolower($data['nickname'])]
-                )
-                ->first();
+            $nickname = mb_strtolower(
+                trim($data['nickname'])
+            );
 
-            if (!$player) {
-                continue;
-            }
-
-            $eventTeamPlayer = EventTeamPlayer::query()
-                ->where('player_id', $player->id)
+            $query = EventTeamPlayer::query()
+                ->with([
+                    'player',
+                    'eventTeam.team',
+                ])
                 ->whereHas(
                     'eventTeam',
                     function ($query) use ($event) {
@@ -42,9 +37,44 @@ class PlayerStatImportService
                         );
                     }
                 )
-                ->first();
+                ->whereHas(
+                    'player',
+                    function ($query) use ($nickname) {
+                        $query->whereRaw(
+                            'LOWER(nickname) = ?',
+                            [$nickname]
+                        );
+                    }
+                );
+
+            /*
+             * Falls die Stats auch das Team enthalten,
+             * zusätzlich damit matchen.
+             */
+            if (!empty($data['team'])) {
+
+                $teamName = mb_strtolower(
+                    trim($data['team'])
+                );
+
+                $query->whereHas(
+                    'eventTeam.team',
+                    function ($query) use ($teamName) {
+                        $query->whereRaw(
+                            'LOWER(name) = ?',
+                            [$teamName]
+                        );
+                    }
+                );
+            }
+
+            $eventTeamPlayer = $query->first();
 
             if (!$eventTeamPlayer) {
+                echo "Stat player not matched: "
+                    . $data['nickname']
+                    . PHP_EOL;
+
                 continue;
             }
 
@@ -106,13 +136,17 @@ class PlayerStatImportService
                         $data['headshot_percentage'] ?? null,
 
                     'source_rating' =>
-                        $data['rating'] ?? null,
+                        $data['rating']
+                        ?? $data['source_rating']
+                        ?? null,
 
                     'rating_system' =>
-                        $data['rating_system'] ?? null,
+                        $data['rating_system']
+                        ?? 'unknown',
 
                     'source_name' =>
-                        $source,
+                        $data['source_name']
+                        ?? $source,
 
                     'source_url' =>
                         $data['source_url'] ?? null,
