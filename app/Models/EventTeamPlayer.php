@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EventTeamPlayer extends Model
 {
@@ -44,5 +45,11 @@ class EventTeamPlayer extends Model
     public function stats(): HasOne
     {
         return $this->hasOne(PlayerEventStat::class);
+    }
+    public function roles(): HasMany
+    {
+        return $this->hasMany(
+            EventTeamPlayerRole::class
+        );
     }
 }

@@ -2,10 +2,17 @@
 
 namespace App\Services\R6Data\Rating;
 
+use App\Models\Event;
 use App\Models\EventTeamPlayer;
 
 class PlayerRatingCalculator
 {
+    public function __construct(
+        private readonly RatingNormalizer $normalizer,
+        private readonly EventRatingContext $contextBuilder
+    ) {
+    }
+
     public function calculate(
         EventTeamPlayer $eventPlayer
     ): ?int {
@@ -15,125 +22,113 @@ class PlayerRatingCalculator
             return null;
         }
 
-        $score = 0.0;
+        $event = $eventPlayer->eventTeam?->event;
 
-        /*
-         * 1. Source Rating
-         */
-        if ($stats->source_rating !== null) {
-            $score += $this->normalizeSourceRating(
-                (float) $stats->source_rating
-            ) * 0.45;
+        if (!$event) {
+            return null;
         }
 
-        /*
-         * 2. KPR
-         */
-        if ($stats->kpr !== null) {
-            $score += $this->normalizeKpr(
-                (float) $stats->kpr
-            ) * 0.15;
-        }
+        $context = $this->contextBuilder->build($event);
 
-        /*
-         * 3. KD
-         */
-        if ($stats->kd !== null) {
-            $score += $this->normalizeKd(
-                (float) $stats->kd
-            ) * 0.10;
-        }
+        $performance = $this->performanceScore(
+            $stats,
+            $context
+        );
 
-        /*
-         * 4. KOST
-         */
-        if ($stats->kost !== null) {
-            $score += $this->normalizeKost(
-                (float) $stats->kost
-            ) * 0.10;
-        }
-
-        /*
-         * 5. Entry performance
-         */
-        $score += $this->entryScore($stats) * 0.10;
-
-        /*
-         * 6. Clutches / plants
-         */
-        $score += $this->utilityScore($stats) * 0.05;
-
-        /*
-         * 7. Team placement
-         */
-        $score += $this->placementScore(
+        $placement = $this->placementModifier(
             $eventPlayer
-        ) * 0.05;
-
-        $score = max(0, min(1, $score));
-
-        return (int) round(
-            50 + ($score * 60)
         );
-    }
 
-    private function normalizeSourceRating(
-        float $rating
-    ): float {
+        $eventModifier = $this->eventModifier(
+            $event
+        );
+
+        $sampleModifier = $this->sampleSizeModifier(
+            (int) ($stats->maps ?? 0)
+        );
+
         /*
-         * Example expected range:
-         * 0.70 -> 1.40
+         * Basis:
+         * 70–100 aus purer Event-Performance.
          */
-        return $this->scale(
-            $rating,
-            0.70,
-            1.40
-        );
-    }
+        $rating = 70 + ($performance * 30);
 
-    private function normalizeKpr(
-        float $kpr
-    ): float {
-        return $this->scale(
-            $kpr,
-            0.40,
-            1.10
-        );
-    }
-
-    private function normalizeKd(
-        float $kd
-    ): float {
-        return $this->scale(
-            $kd,
-            0.60,
-            1.60
-        );
-    }
-
-    private function normalizeKost(
-        float $kost
-    ): float {
         /*
-         * Supports both:
-         * 0.72
-         * and 72
+         * Kleine kontrollierte Modifikatoren.
          */
+        $rating += $placement;
+        $rating += $eventModifier;
 
-        if ($kost > 1) {
-            $kost /= 100;
-        }
+        /*
+         * Kleine Samples ziehen Richtung Durchschnitt.
+         */
+        $rating = 80 + (($rating - 80) * $sampleModifier);
 
-        return $this->scale(
-            $kost,
-            0.50,
-            0.85
+        return $this->capRating(
+            (int) round($rating)
         );
     }
 
-    private function entryScore(
-        $stats
+    private function performanceScore(
+        $stats,
+        array $context
     ): float {
+        $source = $this->normalizer->relative(
+            $stats->source_rating !== null
+                ? (float) $stats->source_rating
+                : null,
+            $context['source_rating'],
+            0.5
+        );
+
+        $kpr = $this->normalizer->relative(
+            $stats->kpr !== null
+                ? (float) $stats->kpr
+                : null,
+            $context['kpr'],
+            0.5
+        );
+
+        $kd = $this->normalizer->relative(
+            $stats->kd !== null
+                ? (float) $stats->kd
+                : null,
+            $context['kd'],
+            0.5
+        );
+
+        $kost = $this->normalizer->relative(
+            $stats->kost !== null
+                ? (float) $stats->kost
+                : null,
+            $context['kost'],
+            0.5
+        );
+
+        $survival = $this->normalizer->relative(
+            $stats->survival_rate !== null
+                ? (float) $stats->survival_rate
+                : null,
+            $context['survival'],
+            0.5
+        );
+
+        $entry = $this->entryScore($stats);
+
+        $utility = $this->utilityScore($stats);
+
+        return
+            ($source * 0.30)
+            + ($kpr * 0.20)
+            + ($kd * 0.15)
+            + ($kost * 0.15)
+            + ($survival * 0.05)
+            + ($entry * 0.10)
+            + ($utility * 0.05);
+    }
+
+    private function entryScore($stats): float
+    {
         if (
             $stats->entry_kills === null
             || $stats->entry_deaths === null
@@ -141,41 +136,35 @@ class PlayerRatingCalculator
             return 0.5;
         }
 
-        $total = (
-            $stats->entry_kills
-            + $stats->entry_deaths
-        );
+        $kills = (int) $stats->entry_kills;
+        $deaths = (int) $stats->entry_deaths;
 
-        if ($total <= 0) {
+        $total = $kills + $deaths;
+
+        if ($total === 0) {
             return 0.5;
         }
 
-        return $stats->entry_kills / $total;
+        return max(
+            0.0,
+            min(1.0, $kills / $total)
+        );
     }
 
-    private function utilityScore(
-        $stats
-    ): float {
-        $clutches = (int) (
-            $stats->clutches ?? 0
-        );
+    private function utilityScore($stats): float
+    {
+        $clutches = (int) ($stats->clutches ?? 0);
+        $plants = (int) ($stats->plants ?? 0);
 
-        $plants = (int) (
-            $stats->plants ?? 0
-        );
+        $clutchScore = min($clutches / 6, 1);
+        $plantScore = min($plants / 12, 1);
 
-        /*
-         * Simple first version.
-         */
-        $score =
-            min($clutches / 5, 1) * 0.6
-            +
-            min($plants / 10, 1) * 0.4;
-
-        return min($score, 1);
+        return
+            ($clutchScore * 0.60)
+            + ($plantScore * 0.40);
     }
 
-    private function placementScore(
+    private function placementModifier(
         EventTeamPlayer $eventPlayer
     ): float {
         $placement = $eventPlayer
@@ -183,37 +172,62 @@ class PlayerRatingCalculator
             ?->placement;
 
         if ($placement === null) {
-            return 0.5;
+            return 0;
         }
 
         return match (true) {
-            $placement === 1 => 1.00,
-            $placement === 2 => 0.95,
-            $placement <= 4 => 0.90,
-            $placement <= 8 => 0.80,
-            $placement <= 12 => 0.70,
-            $placement <= 16 => 0.60,
-            default => 0.50,
+            $placement === 1 => 3.0,
+            $placement === 2 => 2.0,
+            $placement <= 4 => 1.5,
+            $placement <= 8 => 0.5,
+            $placement <= 12 => 0.0,
+            $placement <= 16 => -0.5,
+            default => -1.0,
         };
     }
 
-    private function scale(
-        float $value,
-        float $min,
-        float $max
+    private function eventModifier(
+        Event $event
     ): float {
-        if ($max <= $min) {
-            return 0.5;
-        }
+        return match ($event->type) {
+            'invitational' => 3.0,
 
-        $value = max(
-            $min,
-            min($max, $value)
-        );
+            'major',
+            'ewc',
+            'gamers8' => 2.0,
 
-        return (
-            ($value - $min)
-            / ($max - $min)
+            'regional_final' => 1.0,
+
+            'regional_stage' => 0.0,
+
+            'regional_kickoff' => -0.5,
+
+            'challenger_series',
+            'challenger_circuit' => -2.0,
+
+            default => -1.0,
+        };
+    }
+
+    private function sampleSizeModifier(
+        int $maps
+    ): float {
+        return match (true) {
+            $maps >= 20 => 1.00,
+            $maps >= 15 => 0.97,
+            $maps >= 10 => 0.93,
+            $maps >= 6 => 0.88,
+            $maps >= 3 => 0.80,
+            default => 0.70,
+        };
+    }
+
+    private function capRating(
+        int $rating
+    ): int {
+        return max(
+            50,
+            min(110, $rating)
         );
     }
 }

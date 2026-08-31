@@ -4,27 +4,24 @@ namespace App\Services\R6Data\Rating;
 
 class RatingNormalizer
 {
-    public function normalize(
-        float $value,
-        float $minObserved,
-        float $maxObserved,
-        int $targetMin = 50,
-        int $targetMax = 110
-    ): int {
-        if ($maxObserved <= $minObserved) {
-            return (int) round(($targetMin + $targetMax) / 2);
+    public function relative(
+        ?float $value,
+        array $range,
+        float $fallback = 0.5
+    ): float {
+        if ($value === null) {
+            return $fallback;
         }
 
-        $normalized = (
-            ($value - $minObserved)
-            / ($maxObserved - $minObserved)
-        );
+        $min = (float) ($range['min'] ?? 0);
+        $max = (float) ($range['max'] ?? 1);
 
-        $normalized = max(0, min(1, $normalized));
+        if ($max <= $min) {
+            return $fallback;
+        }
 
-        return (int) round(
-            $targetMin
-            + ($normalized * ($targetMax - $targetMin))
-        );
+        $normalized = ($value - $min) / ($max - $min);
+
+        return max(0.0, min(1.0, $normalized));
     }
 }

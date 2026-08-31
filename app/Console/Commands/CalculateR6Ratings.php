@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Models\EventTeamPlayer;
 use App\Services\R6Data\Rating\PlayerRatingCalculator;
 use Illuminate\Console\Command;
+use App\Services\R6Data\Rating\RoleRatingCalculator;
+use App\Services\R6Data\Roles\PlayerRoleSyncService;
 
 class CalculateR6Ratings extends Command
 {
@@ -16,7 +18,9 @@ class CalculateR6Ratings extends Command
         'Calculate simulator ratings for historical R6 players';
 
     public function handle(
-        PlayerRatingCalculator $calculator
+        PlayerRatingCalculator $calculator,
+        RoleRatingCalculator $roleCalculator,
+        PlayerRoleSyncService $roleSync
     ): int {
         $query = EventTeamPlayer::query()
             ->with([
@@ -58,6 +62,8 @@ class CalculateR6Ratings extends Command
             $rating = $calculator->calculate(
                 $eventPlayer
             );
+            $roleRatings = $roleCalculator
+                ->calculate($eventPlayer);
 
             if ($rating === null) {
                 continue;
@@ -65,14 +71,35 @@ class CalculateR6Ratings extends Command
 
             $eventPlayer->update([
                 'overall_rating' => $rating,
+
+                'entry_rating' =>
+                    $roleRatings['entry_rating'],
+
+                'flex_rating' =>
+                    $roleRatings['flex_rating'],
+
+                'support_rating' =>
+                    $roleRatings['support_rating'],
+
+                'igl_rating' =>
+                    $roleRatings['igl_rating'],
             ]);
+
+            $eventPlayer->refresh();
+
+            $roleSync->sync(
+                $eventPlayer
+            );
 
             $this->line(
                 sprintf(
-                    '%s | %s | %d',
+                    '%-20s OVR %3d | ENT %3d | FLX %3d | SUP %3d | IGL %3d',
                     $eventPlayer->player->nickname,
-                    $eventPlayer->eventTeam->event->name,
-                    $rating
+                    $rating,
+                    $roleRatings['entry_rating'],
+                    $roleRatings['flex_rating'],
+                    $roleRatings['support_rating'],
+                    $roleRatings['igl_rating'],
                 )
             );
         }

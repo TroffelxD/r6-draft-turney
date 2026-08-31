@@ -32,4 +32,11 @@ class Role extends Model
             TeamVersionPlayerGameRole::class
         );
     }
+
+    public function eventPlayers(): HasMany
+    {
+        return $this->hasMany(
+            EventTeamPlayerRole::class
+        );
+    }
 }
