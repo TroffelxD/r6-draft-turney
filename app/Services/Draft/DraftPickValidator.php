@@ -3,8 +3,8 @@
 namespace App\Services\Draft;
 
 use App\Models\Draft;
+use App\Models\DraftSlot;
 use App\Models\EventTeamPlayer;
-use App\Models\Role;
 use RuntimeException;
 
 class DraftPickValidator
@@ -12,12 +12,15 @@ class DraftPickValidator
     public function validatePlayerPick(
         Draft $draft,
         EventTeamPlayer $player,
-        Role $role
+        DraftSlot $slot
     ): void {
-        /*
-         * Spieler bereits gedraftet?
-         */
-        $alreadyPicked = $draft
+        if ($draft->status !== 'active') {
+            throw new RuntimeException(
+                'Player draft is already finished.'
+            );
+        }
+
+        $playerAlreadyPicked = $draft
             ->picks()
             ->where(
                 'event_team_player_id',
@@ -25,20 +28,40 @@ class DraftPickValidator
             )
             ->exists();
 
-        if ($alreadyPicked) {
+        if ($playerAlreadyPicked) {
             throw new RuntimeException(
                 'Player already drafted.'
             );
         }
 
-        /*
-         * Rolle überhaupt erlaubt?
-         */
+        $slotAlreadyOccupied = $draft
+            ->picks()
+            ->where(
+                'draft_slot_id',
+                $slot->id
+            )
+            ->exists();
+
+        if ($slotAlreadyOccupied) {
+            throw new RuntimeException(
+                'Draft slot already occupied.'
+            );
+        }
+
+        $requiredRole =
+            $slot->requiredRole;
+
+        if (!$requiredRole) {
+            throw new RuntimeException(
+                'Draft slot has no required role.'
+            );
+        }
+
         $eligible = $player
             ->roles()
             ->where(
                 'role_id',
-                $role->id
+                $requiredRole->id
             )
             ->where(
                 'is_eligible',
@@ -48,28 +71,36 @@ class DraftPickValidator
 
         if (!$eligible) {
             throw new RuntimeException(
-                'Player is not eligible for this role.'
+                sprintf(
+                    '%s is not eligible for %s.',
+                    $player->player->nickname,
+                    $slot->name
+                )
             );
         }
-
-        /*
-         * Slot bereits besetzt?
-         */
-        $slotExists = $draft
-            ->picks()
+        $currentOffer = $draft
+            ->offers()
             ->where(
-                'pick_type',
-                'player'
+                'round',
+                $draft->current_round
             )
-            ->where(
-                'role_id',
-                $role->id
-            )
-            ->exists();
-
-        if ($slotExists) {
+            ->where('used', false)
+            ->where('rerolled', false)
+            ->latest('id')
+            ->first();
+        
+        if (!$currentOffer) {
             throw new RuntimeException(
-                'Draft role already occupied.'
+                'No active offer exists.'
+            );
+        }
+        
+        if (
+            $player->event_team_id
+            !== $currentOffer->event_team_id
+        ) {
+            throw new RuntimeException(
+                'Player does not belong to the current draft offer.'
             );
         }
     }

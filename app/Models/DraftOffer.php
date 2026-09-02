@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DraftOffer extends Model
+{
+    protected $fillable = [
+        'draft_id',
+        'event_team_id',
+        'round',
+        'used',
+        'rerolled',
+    ];
+
+    protected $casts = [
+        'used' => 'boolean',
+        'rerolled' => 'boolean',
+    ];
+
+    public function draft(): BelongsTo
+    {
+        return $this->belongsTo(Draft::class);
+    }
+
+    public function eventTeam(): BelongsTo
+    {
+        return $this->belongsTo(EventTeam::class);
+    }
+}

@@ -8,26 +8,37 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class DraftPick extends Model
 {
     protected $fillable = [
-        'draft_session_id',
+        'draft_id',
         'event_team_player_id',
-        'assigned_role',
+        'event_team_coach_id',
+        'draft_slot_id',
+        'pick_type',
         'pick_number',
-        'rating_snapshot',
     ];
 
-    public function session(): BelongsTo
+    public function draft(): BelongsTo
+    {
+        return $this->belongsTo(Draft::class);
+    }
+
+    public function eventTeamPlayer(): BelongsTo
     {
         return $this->belongsTo(
-            DraftSession::class,
-            'draft_session_id'
+            EventTeamPlayer::class
         );
     }
 
-    public function player(): BelongsTo
+    public function eventTeamCoach(): BelongsTo
     {
         return $this->belongsTo(
-            EventTeamPlayer::class,
-            'event_team_player_id'
+            EventTeamCoach::class
+        );
+    }
+
+    public function draftSlot(): BelongsTo
+    {
+        return $this->belongsTo(
+            DraftSlot::class
         );
     }
 }

@@ -13,6 +13,17 @@ return new class extends Migration
     {
         Schema::create('draft_slots', function (Blueprint $table) {
             $table->id();
+        
+            $table->string('name');
+            $table->string('slug')->unique();
+        
+            $table->foreignId('required_role_id')
+                ->nullable()
+                ->constrained('roles')
+                ->nullOnDelete();
+        
+            $table->unsignedTinyInteger('sort_order');
+        
             $table->timestamps();
         });
     }
