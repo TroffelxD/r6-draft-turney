@@ -29,14 +29,17 @@ class DraftController extends Controller
                 'in:easy,normal,hard,expert,legend',
             ],
         ]);
-
+    
         $draft = $draftService->create(
             $validated['difficulty']
         );
-
+    
         return response()->json([
             'message' => 'Draft created.',
-            'draft' => $this->draftData($draft),
+    
+            'draft' => $this->draftData(
+                $draft
+            ),
         ], 201);
     }
 
@@ -236,23 +239,23 @@ class DraftController extends Controller
         ): array {
             return [
                 'id' => $draft->id,
-        
+
                 'status' => $draft->status,
-        
+
                 'difficulty' => $draft->difficulty,
-        
+
                 'round' => $draft->current_round,
-        
+
                 'max_rerolls' => $draft->max_rerolls,
-        
+
                 'rerolls_used' => $draft->rerolls_used,
-        
+
                 'rerolls_remaining' => max(
                     0,
                     $draft->max_rerolls
                     - $draft->rerolls_used
                 ),
-        
+
                 'include_t2' => $draft->include_t2,
             ];
         }
@@ -363,5 +366,127 @@ class DraftController extends Controller
             422,
             'Draft is not active.'
         );
+    }
+
+    public function slots(
+        Draft $draft
+    ): JsonResponse {
+        $slots = DraftSlot::query()
+            ->with([
+                'requiredRole',
+            ])
+            ->orderBy(
+                'sort_order'
+            )
+            ->get();
+    
+        $picks = $draft
+            ->picks()
+            ->where(
+                'pick_type',
+                'player'
+            )
+            ->with([
+                'eventTeamPlayer.player',
+                'eventTeamPlayer.eventTeam.team',
+                'eventTeamPlayer.eventTeam.event',
+            ])
+            ->get()
+            ->keyBy(
+                'draft_slot_id'
+            );
+    
+        $data = $slots->map(
+            function (
+                DraftSlot $slot
+            ) use ($picks) {
+                $pick = $picks->get(
+                    $slot->id
+                );
+    
+                return [
+                    'id' =>
+                        $slot->id,
+    
+                    'name' =>
+                        $slot->name,
+    
+                    'slug' =>
+                        $slot->slug,
+    
+                    'sort_order' =>
+                        $slot->sort_order,
+    
+                    'role' => [
+                        'id' =>
+                            $slot
+                                ->requiredRole
+                                ?->id,
+    
+                        'name' =>
+                            $slot
+                                ->requiredRole
+                                ?->name,
+    
+                        'slug' =>
+                            $slot
+                                ->requiredRole
+                                ?->slug,
+                    ],
+    
+                    'filled' =>
+                        $pick !== null,
+    
+                    'player' =>
+                        $pick
+                            ? [
+                                'event_team_player_id' =>
+                                    $pick
+                                        ->event_team_player_id,
+    
+                                'player_id' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->player
+                                        ?->id,
+    
+                                'nickname' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->player
+                                        ?->nickname,
+    
+                                'team' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->eventTeam
+                                        ?->team
+                                        ?->name,
+    
+                                'event' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->eventTeam
+                                        ?->event
+                                        ?->name,
+    
+                                'pick_number' =>
+                                    $pick
+                                        ->pick_number,
+                            ]
+                            : null,
+                ];
+            }
+        );
+    
+        return response()->json([
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
+    
+            'slots' =>
+                $data,
+        ]);
     }
 }

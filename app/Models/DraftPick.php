@@ -16,9 +16,15 @@ class DraftPick extends Model
         'pick_number',
     ];
 
+    protected $casts = [
+        'pick_number' => 'integer',
+    ];
+
     public function draft(): BelongsTo
     {
-        return $this->belongsTo(Draft::class);
+        return $this->belongsTo(
+            Draft::class
+        );
     }
 
     public function eventTeamPlayer(): BelongsTo

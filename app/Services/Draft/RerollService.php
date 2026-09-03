@@ -10,10 +10,12 @@ class RerollService
     public function reroll(
         Draft $draft
     ): void {
-        /*
-         * Prüfen, ob überhaupt noch
-         * Rerolls vorhanden sind.
-         */
+        if ($draft->status !== 'active') {
+            throw new RuntimeException(
+                'Draft is not active.'
+            );
+        }
+
         if (
             $draft->rerolls_used
             >= $draft->max_rerolls
@@ -23,49 +25,43 @@ class RerollService
             );
         }
 
-        /*
-         * Aktuelles aktives Offer suchen.
-         */
-        $offer = $draft
+        $currentOffer = $draft
             ->offers()
             ->where(
                 'round',
                 $draft->current_round
             )
-            ->where('used', false)
-            ->where('rerolled', false)
+            ->where(
+                'used',
+                false
+            )
+            ->where(
+                'rerolled',
+                false
+            )
             ->latest('id')
             ->first();
 
-        if (!$offer) {
+        if ($currentOffer === null) {
             throw new RuntimeException(
                 'No active offer to reroll.'
             );
         }
 
-        /*
-         * Altes Offer deaktivieren.
-         */
-        $offer->update([
+        $currentOffer->update([
             'rerolled' => true,
         ]);
 
-        /*
-         * Reroll protokollieren.
-         */
         $draft
             ->rerolls()
             ->create([
                 'event_team_id' =>
-                    $offer->event_team_id,
+                    $currentOffer->event_team_id,
 
                 'round' =>
                     $draft->current_round,
             ]);
 
-        /*
-         * Verbrauch erhöhen.
-         */
         $draft->increment(
             'rerolls_used'
         );

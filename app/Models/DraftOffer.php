@@ -16,17 +16,22 @@ class DraftOffer extends Model
     ];
 
     protected $casts = [
+        'round' => 'integer',
         'used' => 'boolean',
         'rerolled' => 'boolean',
     ];
 
     public function draft(): BelongsTo
     {
-        return $this->belongsTo(Draft::class);
+        return $this->belongsTo(
+            Draft::class
+        );
     }
 
     public function eventTeam(): BelongsTo
     {
-        return $this->belongsTo(EventTeam::class);
+        return $this->belongsTo(
+            EventTeam::class
+        );
     }
 }

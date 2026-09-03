@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Builder;
 class DraftPoolService
 {
     /**
-     * Liefert ein zufälliges Event-Team,
+     * Liefert ein zufälliges EventTeam,
      * das für diesen Draft verwendet werden darf.
      */
-    public function randomTeam(Draft $draft): ?EventTeam
-    {
+    public function randomTeam(
+        Draft $draft
+    ): ?EventTeam {
         $query = EventTeam::query()
             ->with([
                 'team',
@@ -23,8 +24,15 @@ class DraftPoolService
                 'coaches.coach',
             ]);
 
-        $this->applyDifficulty($query, $draft);
-        $this->excludePreviouslyOfferedTeams($query, $draft);
+        $this->applyDifficulty(
+            $query,
+            $draft
+        );
+
+        $this->excludePreviouslyOfferedTeams(
+            $query,
+            $draft
+        );
 
         return $query
             ->inRandomOrder()
@@ -32,23 +40,25 @@ class DraftPoolService
     }
 
     /**
-     * Filter entsprechend der Schwierigkeit.
+     * Schwierigkeit auf den Draft-Pool anwenden.
      */
     private function applyDifficulty(
         Builder $query,
         Draft $draft
     ): void {
+        $difficulty = config(
+            "r6_draft.difficulties.{$draft->difficulty}",
+            []
+        );
+
         /*
-         * Easy/Normal:
-         * nur Tier-1 Events.
-         *
-         * Hard/Expert/Legend können
-         * zusätzlich Tier-2 enthalten.
+         * Falls Tier 2 nicht erlaubt ist,
+         * nur Competitive Level 1.
          */
         if (!$draft->include_t2) {
             $query->whereHas(
                 'event',
-                function (Builder $eventQuery) {
+                function (Builder $eventQuery): void {
                     $eventQuery->where(
                         'competitive_level',
                         1
@@ -57,42 +67,55 @@ class DraftPoolService
             );
         }
 
-        $difficulty = config(
-            "r6_draft.difficulties.{$draft->difficulty}",
-            []
-        );
-
-        $minRating =
+        /*
+         * Mindest-Teamrating abhängig
+         * von der Difficulty.
+         */
+        $minTeamRating =
             $difficulty['min_team_rating']
             ?? null;
 
-        if ($minRating !== null) {
+        if ($minTeamRating !== null) {
             $query->where(
                 'overall_rating',
                 '>=',
-                $minRating
+                $minTeamRating
             );
         }
 
         /*
-         * Nur Teams verwenden,
-         * die überhaupt Spieler besitzen.
+         * Es müssen überhaupt Spieler
+         * für dieses EventTeam existieren.
          */
-        $query->whereHas('players');
+        $query->whereHas(
+            'players'
+        );
+
+        /*
+         * Für den aktiven Player-Draft
+         * sollte das Team mindestens
+         * 5 Starter besitzen.
+         */
+        $query->whereHas(
+            'players',
+            function (Builder $playerQuery): void {
+                $playerQuery
+                    ->where(
+                        'status',
+                        'starter'
+                    )
+                    ->whereNotNull(
+                        'overall_rating'
+                    );
+            },
+            '>=',
+            5
+        );
     }
 
     /**
-     * Bereits angebotene Teams nicht erneut anbieten.
-     *
-     * Wichtig:
-     * EventTeam bedeutet z.B.
-     *
-     * G2 @ SI 2026
-     *
-     * und nicht generell "G2".
-     *
-     * Dadurch kann später z.B.
-     * G2 2020 UND G2 2026 vorkommen.
+     * EventTeams ausschließen,
+     * die diesem Draft bereits angeboten wurden.
      */
     private function excludePreviouslyOfferedTeams(
         Builder $query,
@@ -100,7 +123,9 @@ class DraftPoolService
     ): void {
         $usedEventTeamIds = $draft
             ->offers()
-            ->pluck('event_team_id');
+            ->pluck(
+                'event_team_id'
+            );
 
         if ($usedEventTeamIds->isEmpty()) {
             return;
@@ -108,7 +133,7 @@ class DraftPoolService
 
         $query->whereNotIn(
             'id',
-            $usedEventTeamIds
+            $usedEventTeamIds->all()
         );
     }
 }

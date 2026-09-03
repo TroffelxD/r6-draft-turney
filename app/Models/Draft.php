@@ -17,10 +17,10 @@ class Draft extends Model
     ];
 
     protected $casts = [
-        'include_t2' => 'boolean',
         'max_rerolls' => 'integer',
         'rerolls_used' => 'integer',
         'current_round' => 'integer',
+        'include_t2' => 'boolean',
     ];
 
     public function picks(): HasMany
@@ -30,17 +30,17 @@ class Draft extends Model
         );
     }
 
-    public function rerolls(): HasMany
-    {
-        return $this->hasMany(
-            DraftReroll::class
-        );
-    }
-
     public function offers(): HasMany
     {
         return $this->hasMany(
             DraftOffer::class
+        );
+    }
+
+    public function rerolls(): HasMany
+    {
+        return $this->hasMany(
+            DraftReroll::class
         );
     }
 }

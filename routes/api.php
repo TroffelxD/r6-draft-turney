@@ -4,13 +4,33 @@ use App\Http\Controllers\Api\DraftController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('drafts')->group(function () {
-    Route::post('/', [DraftController::class, 'store']);
+    Route::post(
+        '/',
+        [DraftController::class, 'store']
+    );
 
-    Route::get('/{draft}', [DraftController::class, 'show']);
+    Route::get(
+        '/{draft}',
+        [DraftController::class, 'show']
+    );
 
-    Route::get('/{draft}/offer', [DraftController::class, 'offer']);
+    Route::get(
+        '/{draft}/offer',
+        [DraftController::class, 'offer']
+    );
 
-    Route::post('/{draft}/pick', [DraftController::class, 'pick']);
+    Route::post(
+        '/{draft}/pick',
+        [DraftController::class, 'pick']
+    );
 
-    Route::post('/{draft}/reroll', [DraftController::class, 'reroll']);
+    Route::post(
+        '/{draft}/reroll',
+        [DraftController::class, 'reroll']
+    );
+
+    Route::get(
+        '/{draft}/slots',
+        [DraftController::class, 'slots']
+    );
 });
