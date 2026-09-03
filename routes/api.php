@@ -19,6 +19,11 @@ Route::prefix('drafts')->group(function () {
         [DraftController::class, 'offer']
     );
 
+    Route::get(
+        '/{draft}/slots',
+        [DraftController::class, 'slots']
+    );
+
     Route::post(
         '/{draft}/pick',
         [DraftController::class, 'pick']
@@ -27,10 +32,5 @@ Route::prefix('drafts')->group(function () {
     Route::post(
         '/{draft}/reroll',
         [DraftController::class, 'reroll']
-    );
-
-    Route::get(
-        '/{draft}/slots',
-        [DraftController::class, 'slots']
     );
 });
