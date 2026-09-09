@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Draft;
 use App\Models\DraftSlot;
-use App\Models\EventTeam;
 use App\Models\EventTeamPlayer;
+use App\Models\Role;
 use App\Services\Draft\DraftOfferService;
 use App\Services\Draft\DraftPickService;
 use App\Services\Draft\DraftService;
@@ -17,9 +17,6 @@ use RuntimeException;
 
 class DraftController extends Controller
 {
-    /**
-     * Neuen Draft erstellen.
-     */
     public function store(
         Request $request,
         DraftService $draftService
@@ -38,16 +35,10 @@ class DraftController extends Controller
 
         return response()->json([
             'message' => 'Draft created.',
-
-            'draft' => $this->draftData(
-                $draft
-            ),
+            'draft' => $this->draftData($draft),
         ], 201);
     }
 
-    /**
-     * Aktuellen Draft-Zustand anzeigen.
-     */
     public function show(
         Draft $draft
     ): JsonResponse {
@@ -56,15 +47,12 @@ class DraftController extends Controller
             'picks.eventTeamPlayer.eventTeam.team',
             'picks.eventTeamPlayer.eventTeam.event',
             'picks.draftSlot.requiredRole',
-
             'offers.eventTeam.team',
             'offers.eventTeam.event',
         ]);
 
         return response()->json([
-            'draft' => $this->draftData(
-                $draft
-            ),
+            'draft' => $this->draftData($draft),
 
             'picks' => $draft
                 ->picks
@@ -81,7 +69,9 @@ class DraftController extends Controller
                             $pick->pick_type,
 
                         'slot' =>
-                            $pick->draftSlot?->slug,
+                            $pick
+                                ->draftSlot
+                                ?->slug,
 
                         'role' =>
                             $pick
@@ -113,12 +103,6 @@ class DraftController extends Controller
         ]);
     }
 
-    /**
-     * Aktuelles Draft-Angebot abrufen.
-     *
-     * Falls noch kein Offer für die Runde existiert,
-     * erstellt DraftOfferService automatisch eins.
-     */
     public function offer(
         Draft $draft,
         DraftOfferService $offerService
@@ -147,19 +131,140 @@ class DraftController extends Controller
         ]);
 
         return response()->json([
-            'draft' => $this->draftData(
-                $draft
-            ),
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
 
-            'offer' => $this->offerData(
-                $offer
-            ),
+            'offer' =>
+                $this->offerData(
+                    $offer
+                ),
         ]);
     }
 
-    /**
-     * Spieler aus dem aktuellen Angebot draften.
-     */
+    public function slots(
+        Draft $draft
+    ): JsonResponse {
+        $slots = DraftSlot::query()
+            ->with([
+                'requiredRole',
+            ])
+            ->orderBy(
+                'sort_order'
+            )
+            ->get();
+
+        $picks = $draft
+            ->picks()
+            ->where(
+                'pick_type',
+                'player'
+            )
+            ->with([
+                'eventTeamPlayer.player',
+                'eventTeamPlayer.eventTeam.team',
+                'eventTeamPlayer.eventTeam.event',
+            ])
+            ->get()
+            ->keyBy(
+                'draft_slot_id'
+            );
+
+        $data = $slots->map(
+            function (
+                DraftSlot $slot
+            ) use ($picks) {
+                $pick = $picks->get(
+                    $slot->id
+                );
+
+                return [
+                    'id' =>
+                        $slot->id,
+
+                    'name' =>
+                        $slot->name,
+
+                    'slug' =>
+                        $slot->slug,
+
+                    'sort_order' =>
+                        $slot->sort_order,
+
+                    'role' => [
+                        'id' =>
+                            $slot
+                                ->requiredRole
+                                ?->id,
+
+                        'name' =>
+                            $slot
+                                ->requiredRole
+                                ?->name,
+
+                        'slug' =>
+                            $slot
+                                ->requiredRole
+                                ?->slug,
+                    ],
+
+                    'filled' =>
+                        $pick !== null,
+
+                    'player' =>
+                        $pick
+                            ? [
+                                'event_team_player_id' =>
+                                    $pick
+                                        ->event_team_player_id,
+
+                                'player_id' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->player
+                                        ?->id,
+
+                                'nickname' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->player
+                                        ?->nickname,
+
+                                'team' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->eventTeam
+                                        ?->team
+                                        ?->name,
+
+                                'event' =>
+                                    $pick
+                                        ->eventTeamPlayer
+                                        ?->eventTeam
+                                        ?->event
+                                        ?->name,
+
+                                'pick_number' =>
+                                    $pick
+                                        ->pick_number,
+                            ]
+                            : null,
+                ];
+            }
+        );
+
+        return response()->json([
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
+
+            'slots' =>
+                $data,
+        ]);
+    }
+
     public function pick(
         Request $request,
         Draft $draft,
@@ -269,15 +374,13 @@ class DraftController extends Controller
                         ?->name,
             ],
 
-            'draft' => $this->draftData(
-                $draft->fresh()
-            ),
+            'draft' =>
+                $this->draftData(
+                    $draft->fresh()
+                ),
         ]);
     }
 
-    /**
-     * Aktuelles Angebot rerollen.
-     */
     public function reroll(
         Draft $draft,
         RerollService $rerollService,
@@ -294,9 +397,10 @@ class DraftController extends Controller
 
             $draft = $draft->fresh();
 
-            $newOffer = $offerService->current(
-                $draft
-            );
+            $newOffer =
+                $offerService->current(
+                    $draft
+                );
         } catch (RuntimeException $exception) {
             return response()->json([
                 'message' =>
@@ -316,19 +420,18 @@ class DraftController extends Controller
             'message' =>
                 'Reroll used.',
 
-            'draft' => $this->draftData(
-                $draft
-            ),
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
 
-            'offer' => $this->offerData(
-                $newOffer
-            ),
+            'offer' =>
+                $this->offerData(
+                    $newOffer
+                ),
         ]);
     }
 
-    /**
-     * Grunddaten des Drafts für API-Responses.
-     */
     private function draftData(
         Draft $draft
     ): array {
@@ -380,9 +483,6 @@ class DraftController extends Controller
         ];
     }
 
-    /**
-     * Offer für Frontend/API formatieren.
-     */
     private function offerData(
         $offer
     ): array {
@@ -444,8 +544,7 @@ class DraftController extends Controller
             ],
 
             'team_rating' =>
-                $eventTeam
-                    ->overall_rating,
+                $eventTeam->overall_rating,
 
             'players' =>
                 $eventTeam
@@ -461,7 +560,9 @@ class DraftController extends Controller
                                 $player->id,
 
                             'player_id' =>
-                                $player->player->id,
+                                $player
+                                    ->player
+                                    ->id,
 
                             'nickname' =>
                                 $player
@@ -509,56 +610,145 @@ class DraftController extends Controller
                             ],
 
                             'eligible_roles' =>
-                                $player
-                                    ->roles
-                                    ->where(
-                                        'is_eligible',
-                                        true
-                                    )
-                                    ->map(
-                                        fn ($playerRole) => [
-                                            'id' =>
-                                                $playerRole
-                                                    ->role
-                                                    ->id,
-
-                                            'slug' =>
-                                                $playerRole
-                                                    ->role
-                                                    ->slug,
-
-                                            'name' =>
-                                                $playerRole
-                                                    ->role
-                                                    ->name,
-
-                                            'rating' =>
-                                                $playerRole
-                                                    ->rating,
-
-                                            'primary' =>
-                                                $playerRole
-                                                    ->is_primary,
-
-                                            'secondary' =>
-                                                $playerRole
-                                                    ->is_secondary,
-
-                                            'confidence' =>
-                                                $playerRole
-                                                    ->confidence,
-                                        ]
-                                    )
-                                    ->values(),
+                                $this
+                                    ->eligibleRolesForPlayer(
+                                        $player
+                                    ),
                         ]
                     ),
         ];
     }
 
-    /**
-     * Prüfen, ob der normale 5-Spieler-Draft
-     * noch aktiv ist.
-     */
+    private function eligibleRolesForPlayer(
+        $player
+    ): array {
+        $roles = $player
+            ->roles
+            ->where(
+                'is_eligible',
+                true
+            )
+            ->map(
+                fn ($playerRole) => [
+                    'id' =>
+                        $playerRole
+                            ->role
+                            ->id,
+
+                    'slug' =>
+                        $playerRole
+                            ->role
+                            ->slug,
+
+                    'name' =>
+                        $playerRole
+                            ->role
+                            ->name,
+
+                    'rating' =>
+                        $playerRole
+                            ->rating,
+
+                    'primary' =>
+                        (bool)
+                        $playerRole
+                            ->is_primary,
+
+                    'secondary' =>
+                        (bool)
+                        $playerRole
+                            ->is_secondary,
+
+                    'confidence' =>
+                        $playerRole
+                            ->confidence,
+                ]
+            )
+            ->values()
+            ->all();
+
+        if (!$player->is_igl) {
+            return $roles;
+        }
+
+        $existingSlugs = collect(
+            $roles
+        )->pluck(
+            'slug'
+        );
+
+        $wildcardRoles = Role::query()
+            ->whereIn(
+                'slug',
+                [
+                    'entry',
+                    'flex',
+                    'support',
+                    'igl',
+                ]
+            )
+            ->get();
+
+        foreach (
+            $wildcardRoles
+            as $role
+        ) {
+            if (
+                $existingSlugs->contains(
+                    $role->slug
+                )
+            ) {
+                continue;
+            }
+
+            $roles[] = [
+                'id' =>
+                    $role->id,
+
+                'slug' =>
+                    $role->slug,
+
+                'name' =>
+                    $role->name,
+
+                'rating' =>
+                    match (
+                        $role->slug
+                    ) {
+                        'entry' =>
+                            $player
+                                ->entry_rating,
+
+                        'flex' =>
+                            $player
+                                ->flex_rating,
+
+                        'support' =>
+                            $player
+                                ->support_rating,
+
+                        'igl' =>
+                            $player
+                                ->igl_rating,
+
+                        default =>
+                            null,
+                    },
+
+                'primary' =>
+                    false,
+
+                'secondary' =>
+                    false,
+
+                'confidence' =>
+                    null,
+            ];
+        }
+
+        return $roles;
+    }
+
     private function ensurePlayerDraftActive(
         Draft $draft
     ): void {

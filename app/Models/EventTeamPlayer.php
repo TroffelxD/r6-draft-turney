@@ -4,8 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class EventTeamPlayer extends Model
 {
@@ -30,22 +30,35 @@ class EventTeamPlayer extends Model
     protected $casts = [
         'is_igl' => 'boolean',
         'stats_available' => 'boolean',
+
+        'overall_rating' => 'integer',
+        'entry_rating' => 'integer',
+        'flex_rating' => 'integer',
+        'support_rating' => 'integer',
+        'igl_rating' => 'integer',
     ];
 
     public function eventTeam(): BelongsTo
     {
-        return $this->belongsTo(EventTeam::class);
+        return $this->belongsTo(
+            EventTeam::class
+        );
     }
 
     public function player(): BelongsTo
     {
-        return $this->belongsTo(Player::class);
+        return $this->belongsTo(
+            Player::class
+        );
     }
 
     public function stats(): HasOne
     {
-        return $this->hasOne(PlayerEventStat::class);
+        return $this->hasOne(
+            PlayerEventStat::class
+        );
     }
+
     public function roles(): HasMany
     {
         return $this->hasMany(
