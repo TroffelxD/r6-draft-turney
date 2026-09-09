@@ -13,6 +13,8 @@ use App\Services\Draft\DraftService;
 use App\Services\Draft\RerollService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Services\Draft\DraftPoolService;
+use App\Models\DraftOffer;
 use RuntimeException;
 
 class DraftController extends Controller
@@ -105,7 +107,8 @@ class DraftController extends Controller
 
     public function offer(
         Draft $draft,
-        DraftOfferService $offerService
+        DraftOfferService $offerService,
+        DraftPoolService $poolService
     ): JsonResponse {
         $this->ensurePlayerDraftActive(
             $draft
@@ -139,6 +142,12 @@ class DraftController extends Controller
             'offer' =>
                 $this->offerData(
                     $offer
+                ),
+
+            'roll_candidates' =>
+                $poolService->rollCandidates(
+                    $draft,
+                    $offer->eventTeam
                 ),
         ]);
     }
@@ -274,62 +283,84 @@ class DraftController extends Controller
             $draft
         );
 
-        $validated = $request->validate([
-            'event_team_player_id' => [
-                'required',
-                'integer',
-                'exists:event_team_players,id',
-            ],
+        $validated =
+            $request->validate([
+                'draft_offer_id' => [
+                    'required',
+                    'integer',
+                    'exists:draft_offers,id',
+                ],
 
-            'draft_slot_id' => [
-                'required',
-                'integer',
-                'exists:draft_slots,id',
-            ],
-        ]);
+                'event_team_player_id' => [
+                    'required',
+                    'integer',
+                    'exists:event_team_players,id',
+                ],
 
-        $player = EventTeamPlayer::query()
-            ->with([
-                'player',
-                'roles.role',
-                'eventTeam.team',
-                'eventTeam.event',
-            ])
-            ->findOrFail(
-                $validated[
-                    'event_team_player_id'
-                ]
-            );
+                'draft_slot_id' => [
+                    'required',
+                    'integer',
+                    'exists:draft_slots,id',
+                ],
+            ]);
 
-        $slot = DraftSlot::query()
-            ->with(
-                'requiredRole'
-            )
-            ->findOrFail(
-                $validated[
-                    'draft_slot_id'
-                ]
-            );
+        /*
+         * Wichtig:
+         * Das Offer muss zum aktuellen
+         * Draft gehören.
+         */
+        $offer =
+            DraftOffer::query()
+                ->where(
+                    'draft_id',
+                    $draft->id
+                )
+                ->findOrFail(
+                    $validated[
+                        'draft_offer_id'
+                    ]
+                );
+
+        $player =
+            EventTeamPlayer::query()
+                ->with([
+                    'player',
+                    'roles.role',
+                    'eventTeam.team',
+                    'eventTeam.event',
+                ])
+                ->findOrFail(
+                    $validated[
+                        'event_team_player_id'
+                    ]
+                );
+
+        $slot =
+            DraftSlot::query()
+                ->with(
+                    'requiredRole'
+                )
+                ->findOrFail(
+                    $validated[
+                        'draft_slot_id'
+                    ]
+                );
 
         try {
-            $pick = $pickService->pickPlayer(
-                $draft,
-                $player,
-                $slot
-            );
+            $pick =
+                $pickService
+                    ->pickPlayer(
+                        $draft,
+                        $offer,
+                        $player,
+                        $slot
+                    );
         } catch (RuntimeException $exception) {
             return response()->json([
                 'message' =>
                     $exception->getMessage(),
             ], 422);
         }
-
-        $pick->loadMissing([
-            'eventTeamPlayer.player',
-            'eventTeamPlayer.eventTeam.team',
-            'eventTeamPlayer.eventTeam.event',
-            'draftSlot.requiredRole',
-        ]);
 
         return response()->json([
             'message' =>
@@ -384,13 +415,18 @@ class DraftController extends Controller
     public function reroll(
         Draft $draft,
         RerollService $rerollService,
-        DraftOfferService $offerService
+        DraftOfferService $offerService,
+        DraftPoolService $poolService
     ): JsonResponse {
         $this->ensurePlayerDraftActive(
             $draft
         );
 
         try {
+            $offerService->current(
+                $draft
+            );
+
             $rerollService->reroll(
                 $draft
             );
@@ -428,6 +464,12 @@ class DraftController extends Controller
             'offer' =>
                 $this->offerData(
                     $newOffer
+                ),
+
+            'roll_candidates' =>
+                $poolService->rollCandidates(
+                    $draft,
+                    $newOffer->eventTeam
                 ),
         ]);
     }

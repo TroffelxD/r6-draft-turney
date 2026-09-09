@@ -3,6 +3,7 @@
 namespace App\Services\Draft;
 
 use App\Models\Draft;
+use App\Models\DraftOffer;
 use App\Models\DraftSlot;
 use App\Models\EventTeamPlayer;
 use RuntimeException;
@@ -11,15 +12,19 @@ class DraftPickValidator
 {
     public function validatePlayerPick(
         Draft $draft,
+        DraftOffer $offer,
         EventTeamPlayer $player,
         DraftSlot $slot
     ): void {
-        $this->validateDraftStatus(
-            $draft
+        $this->validateDraftStatus($draft);
+
+        $this->validateOffer(
+            $draft,
+            $offer
         );
 
-        $this->validateCurrentOffer(
-            $draft,
+        $this->validatePlayerBelongsToOffer(
+            $offer,
             $player
         );
 
@@ -47,9 +52,6 @@ class DraftPickValidator
         );
     }
 
-    /**
-     * Der Player-Draft muss aktiv sein.
-     */
     private function validateDraftStatus(
         Draft $draft
     ): void {
@@ -60,68 +62,65 @@ class DraftPickValidator
         }
     }
 
-    /**
-     * Der Spieler muss aus dem aktuell
-     * angebotenen historischen Team stammen.
-     *
-     * Dadurch kann niemand einfach eine beliebige
-     * event_team_player_id an die API schicken.
-     */
-    private function validateCurrentOffer(
+    private function validateOffer(
         Draft $draft,
-        EventTeamPlayer $player
+        DraftOffer $offer
     ): void {
-        $currentOffer = $draft
-            ->offers()
-            ->where(
-                'round',
-                $draft->current_round
-            )
-            ->where(
-                'used',
-                false
-            )
-            ->where(
-                'rerolled',
-                false
-            )
-            ->latest('id')
-            ->first();
-
-        if ($currentOffer === null) {
+        if (
+            (int) $offer->draft_id !==
+            (int) $draft->id
+        ) {
             throw new RuntimeException(
-                'No active draft offer exists.'
+                'Draft offer does not belong to this draft.'
             );
         }
 
         if (
-            (int) $player->event_team_id
-            !== (int) $currentOffer->event_team_id
+            (int) $offer->round !==
+            (int) $draft->current_round
         ) {
             throw new RuntimeException(
-                'Player does not belong to the current draft offer.'
+                'Draft offer belongs to another round.'
+            );
+        }
+
+        if ($offer->used) {
+            throw new RuntimeException(
+                'Draft offer has already been used.'
+            );
+        }
+
+        if ($offer->rerolled) {
+            throw new RuntimeException(
+                'Draft offer has already been rerolled.'
             );
         }
     }
 
-    /**
-     * Im normalen Player-Draft dürfen
-     * nur Starter gewählt werden.
-     */
+    private function validatePlayerBelongsToOffer(
+        DraftOffer $offer,
+        EventTeamPlayer $player
+    ): void {
+        if (
+            (int) $player->event_team_id !==
+            (int) $offer->event_team_id
+        ) {
+            throw new RuntimeException(
+                'Player does not belong to the displayed team.'
+            );
+        }
+    }
+
     private function validateStarter(
         EventTeamPlayer $player
     ): void {
         if ($player->status !== 'starter') {
             throw new RuntimeException(
-                'Only starters can be drafted as active players.'
+                'Only starters can be drafted.'
             );
         }
     }
 
-    /**
-     * Spieler ohne berechnetes Rating
-     * dürfen nicht in den Simulator.
-     */
     private function validatePlayerRating(
         EventTeamPlayer $player
     ): void {
@@ -132,15 +131,11 @@ class DraftPickValidator
         }
     }
 
-    /**
-     * Dieselbe historische Player-Version
-     * darf nicht zweimal gedraftet werden.
-     */
     private function validateDuplicatePlayer(
         Draft $draft,
         EventTeamPlayer $player
     ): void {
-        $alreadyPicked = $draft
+        $exists = $draft
             ->picks()
             ->where(
                 'pick_type',
@@ -152,34 +147,26 @@ class DraftPickValidator
             )
             ->exists();
 
-        if ($alreadyPicked) {
+        if ($exists) {
             throw new RuntimeException(
                 'Player has already been drafted.'
             );
         }
     }
 
-    /**
-     * Prüft den gewünschten Draft-Slot.
-     *
-     * Beispiele:
-     * entry_1
-     * entry_2
-     * flex
-     * support
-     * igl
-     */
     private function validateSlot(
         Draft $draft,
         DraftSlot $slot
     ): void {
-        if ($slot->required_role_id === null) {
+        if (
+            $slot->required_role_id === null
+        ) {
             throw new RuntimeException(
                 'Draft slot has no required role.'
             );
         }
 
-        $slotAlreadyFilled = $draft
+        $filled = $draft
             ->picks()
             ->where(
                 'pick_type',
@@ -191,21 +178,13 @@ class DraftPickValidator
             )
             ->exists();
 
-        if ($slotAlreadyFilled) {
+        if ($filled) {
             throw new RuntimeException(
                 'Draft slot has already been filled.'
             );
         }
     }
 
-    /**
-     * Prüft, ob der Spieler für die Rolle
-     * des ausgewählten Slots zugelassen ist.
-     *
-     * Die Informationen kommen aus:
-     *
-     * event_team_player_roles
-     */
     private function validateRoleEligibility(
         EventTeamPlayer $player,
         DraftSlot $slot
@@ -213,66 +192,93 @@ class DraftPickValidator
         $slot->loadMissing(
             'requiredRole'
         );
-
+    
         $requiredRole =
             $slot->requiredRole;
-
+    
         if ($requiredRole === null) {
             throw new RuntimeException(
-                'Required role for draft slot was not found.'
+                'Required role was not found.'
             );
         }
-
+    
         /*
-         * IGL-Wildcard:
-         *
-         * Historische IGLs dürfen grundsätzlich
-         * auf allen vier Rollen eingesetzt werden.
-         *
-         * Das Rating bleibt trotzdem rollenabhängig.
+         * Historische Eligibility.
          */
-        if ($player->is_igl) {
-            $allowedForIgl = [
-                'entry',
-                'flex',
-                'support',
-                'igl',
-            ];
-
-            if (
-                in_array(
-                    $requiredRole->slug,
-                    $allowedForIgl,
-                    true
-                )
-            ) {
-                return;
-            }
-        }
-
-        /*
-         * Normale Eligibility über die
-         * event_team_player_roles Tabelle.
-         */
-        $eligible = $player
+        $explicitRoles = $player
             ->roles()
-            ->where(
-                'role_id',
-                $requiredRole->id
-            )
             ->where(
                 'is_eligible',
                 true
             )
-            ->exists();
-
-        if (!$eligible) {
-            throw new RuntimeException(
-                sprintf(
-                    'Player is not eligible for role %s.',
-                    $requiredRole->name
-                )
+            ->with('role')
+            ->get()
+            ->pluck(
+                'role.slug'
+            )
+            ->filter()
+            ->values();
+    
+        /*
+         * Zwei stärkste Role Ratings.
+         */
+        $ratingRoles = collect([
+            'entry' =>
+                $player->entry_rating,
+    
+            'flex' =>
+                $player->flex_rating,
+    
+            'support' =>
+                $player->support_rating,
+    
+            'igl' =>
+                $player->igl_rating,
+        ])
+            ->filter(
+                fn ($rating) =>
+                    $rating !== null
+            )
+            ->sortDesc()
+            ->take(2)
+            ->keys();
+    
+        $allowedRoles =
+            $explicitRoles
+                ->merge(
+                    $ratingRoles
+                );
+    
+        /*
+         * Historischer IGL
+         */
+        if ($player->is_igl) {
+            $allowedRoles->push(
+                'igl'
             );
         }
+    
+        $allowedRoles =
+            $allowedRoles
+                ->unique()
+                ->values();
+    
+        if (
+            $allowedRoles->contains(
+                $requiredRole->slug
+            )
+        ) {
+            return;
+        }
+    
+        throw new RuntimeException(
+            sprintf(
+                '%s is not eligible for %s.',
+                $player->player?->nickname
+                    ?? 'Player',
+    
+                $requiredRole->name
+            )
+        );
     }
 }

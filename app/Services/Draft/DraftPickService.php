@@ -3,6 +3,7 @@
 namespace App\Services\Draft;
 
 use App\Models\Draft;
+use App\Models\DraftOffer;
 use App\Models\DraftPick;
 use App\Models\DraftSlot;
 use App\Models\EventTeamPlayer;
@@ -17,73 +18,88 @@ class DraftPickService
 
     public function pickPlayer(
         Draft $draft,
+        DraftOffer $offer,
         EventTeamPlayer $player,
         DraftSlot $slot
     ): DraftPick {
-        $this->validator->validatePlayerPick(
-            $draft,
-            $player,
-            $slot
-        );
-
         return DB::transaction(
             function () use (
                 $draft,
+                $offer,
                 $player,
                 $slot
             ): DraftPick {
-                $pickNumber = $draft
-                    ->picks()
-                    ->where(
-                        'pick_type',
-                        'player'
-                    )
-                    ->count() + 1;
+                /*
+                 * Draft und Offer während
+                 * des Picks sperren.
+                 */
+                $lockedDraft =
+                    Draft::query()
+                        ->whereKey(
+                            $draft->id
+                        )
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
-                $pick = $draft
-                    ->picks()
-                    ->create([
-                        'event_team_player_id' =>
-                            $player->id,
-
-                        'event_team_coach_id' =>
-                            null,
-
-                        'draft_slot_id' =>
-                            $slot->id,
-
-                        'pick_type' =>
-                            'player',
-
-                        'pick_number' =>
-                            $pickNumber,
-                    ]);
+                $lockedOffer =
+                    DraftOffer::query()
+                        ->whereKey(
+                            $offer->id
+                        )
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
                 /*
-                 * Das aktuelle Offer wurde benutzt
-                 * und darf danach nicht erneut
-                 * ausgewählt werden.
+                 * Erst NACH Lock validieren.
                  */
-                $draft
-                    ->offers()
-                    ->where(
-                        'round',
-                        $draft->current_round
-                    )
-                    ->where(
-                        'used',
-                        false
-                    )
-                    ->where(
-                        'rerolled',
-                        false
-                    )
-                    ->update([
-                        'used' => true,
-                    ]);
+                $this->validator
+                    ->validatePlayerPick(
+                        $lockedDraft,
+                        $lockedOffer,
+                        $player,
+                        $slot
+                    );
+
+                $pickNumber =
+                    $lockedDraft
+                        ->picks()
+                        ->where(
+                            'pick_type',
+                            'player'
+                        )
+                        ->count()
+                    + 1;
+
+                $pick =
+                    $lockedDraft
+                        ->picks()
+                        ->create([
+                            'event_team_player_id' =>
+                                $player->id,
+
+                            'event_team_coach_id' =>
+                                null,
+
+                            'draft_slot_id' =>
+                                $slot->id,
+
+                            'pick_type' =>
+                                'player',
+
+                            'pick_number' =>
+                                $pickNumber,
+                        ]);
+
+                /*
+                 * Exakt DAS Offer verbrauchen,
+                 * das im Frontend angezeigt wurde.
+                 */
+                $lockedOffer->update([
+                    'used' => true,
+                ]);
 
                 $this->advanceDraft(
-                    $draft
+                    $lockedDraft
                 );
 
                 return $pick->load([
@@ -99,18 +115,15 @@ class DraftPickService
     private function advanceDraft(
         Draft $draft
     ): void {
-        $playerCount = $draft
-            ->picks()
-            ->where(
-                'pick_type',
-                'player'
-            )
-            ->count();
+        $playerCount =
+            $draft
+                ->picks()
+                ->where(
+                    'pick_type',
+                    'player'
+                )
+                ->count();
 
-        /*
-         * Aktuell besteht das aktive
-         * Roster aus 5 Spielern.
-         */
         if ($playerCount >= 5) {
             $draft->update([
                 'status' =>
@@ -120,14 +133,6 @@ class DraftPickService
             return;
         }
 
-        /*
-         * Nächste Draft-Runde.
-         *
-         * Das neue Offer wird nicht sofort
-         * hier erzeugt. Das übernimmt
-         * DraftOfferService beim nächsten
-         * GET /offer.
-         */
         $draft->increment(
             'current_round'
         );
