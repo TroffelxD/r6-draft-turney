@@ -305,21 +305,33 @@ class DraftController extends Controller
             ]);
 
         /*
-         * Wichtig:
-         * Das Offer muss zum aktuellen
-         * Draft gehören.
+         * Exakt das vom Frontend übermittelte
+         * Offer laden.
          */
-        $offer =
-            DraftOffer::query()
-                ->where(
-                    'draft_id',
-                    $draft->id
-                )
-                ->findOrFail(
+        $offer = DraftOffer::query()
+            ->where(
+                'id',
+                $validated[
+                    'draft_offer_id'
+                ]
+            )
+            ->where(
+                'draft_id',
+                $draft->id
+            )
+            ->first();
+
+        if ($offer === null) {
+            return response()->json([
+                'message' => sprintf(
+                    'BACKEND: Offer #%d was not found for Draft #%d.',
                     $validated[
                         'draft_offer_id'
-                    ]
-                );
+                    ],
+                    $draft->id
+                ),
+            ], 422);
+        }
 
         $player =
             EventTeamPlayer::query()
@@ -532,6 +544,15 @@ class DraftController extends Controller
             $offer->eventTeam;
 
         return [
+            /*
+             * EXTREM WICHTIG:
+             *
+             * Das ist die ID aus draft_offers,
+             * NICHT event_team_id.
+             *
+             * Diese ID braucht Vue später
+             * für POST /pick.
+             */
             'id' =>
                 $offer->id,
 
@@ -545,48 +566,49 @@ class DraftController extends Controller
                 'id' =>
                     $eventTeam
                         ->team
-                        ->id,
+                        ?->id,
 
                 'name' =>
                     $eventTeam
                         ->team
-                        ->name,
+                        ?->name,
             ],
 
             'event' => [
                 'id' =>
                     $eventTeam
                         ->event
-                        ->id,
+                        ?->id,
 
                 'name' =>
                     $eventTeam
                         ->event
-                        ->name,
+                        ?->name,
 
                 'slug' =>
                     $eventTeam
                         ->event
-                        ->slug,
+                        ?->slug,
 
                 'year' =>
                     $eventTeam
                         ->event
-                        ->year,
+                        ?->year,
 
                 'type' =>
                     $eventTeam
                         ->event
-                        ->type,
+                        ?->type,
 
                 'competitive_level' =>
                     $eventTeam
                         ->event
-                        ->competitive_level,
+                        ?->competitive_level,
             ],
 
             'team_rating' =>
-                $eventTeam->overall_rating,
+                $eventTeam
+                    ->overall_rating,
 
             'players' =>
                 $eventTeam
@@ -604,12 +626,12 @@ class DraftController extends Controller
                             'player_id' =>
                                 $player
                                     ->player
-                                    ->id,
+                                    ?->id,
 
                             'nickname' =>
                                 $player
                                     ->player
-                                    ->nickname,
+                                    ?->nickname,
 
                             'status' =>
                                 $player->status,

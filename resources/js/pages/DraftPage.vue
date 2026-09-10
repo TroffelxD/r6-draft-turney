@@ -74,12 +74,19 @@ const difficulties = [
 */
 
 const currentOfferId = computed(() => {
-    return (
-        activeOfferId.value
-        ?? offer.value?.id
-        ?? pendingOffer.value?.id
-        ?? null
-    );
+    if (offer.value?.id) {
+        return offer.value.id;
+    }
+
+    if (pendingOffer.value?.id) {
+        return pendingOffer.value.id;
+    }
+
+    if (activeOfferId.value) {
+        return activeOfferId.value;
+    }
+
+    return null;
 });
 
 /*
@@ -505,26 +512,40 @@ async function pickPlayer() {
         return;
     }
 
+    /*
+     * Das sichtbare Offer ist die Wahrheit.
+     */
     const offerId =
-        currentOfferId.value;
+        offer.value?.id
+        ?? pendingOffer.value?.id
+        ?? null;
 
     if (!offerId) {
         console.error(
-            'Missing offer ID',
+            'FRONTEND OFFER ERROR',
             {
-                activeOfferId:
-                    activeOfferId.value,
+                draft:
+                    draft.value,
+
+                draftId:
+                    draftId.value,
 
                 offer:
                     offer.value,
 
                 pendingOffer:
                     pendingOffer.value,
+
+                selectedPlayer:
+                    selectedPlayer.value,
+
+                selectedSlot:
+                    selectedSlot.value,
             }
         );
 
         error.value =
-            'No active draft offer exists.';
+            'FRONTEND: Offer ID is missing.';
 
         return;
     }
@@ -533,6 +554,24 @@ async function pickPlayer() {
     error.value = null;
 
     try {
+        console.log(
+            'Sending draft pick',
+            {
+                draft_id:
+                    draftId.value,
+
+                draft_offer_id:
+                    offerId,
+
+                event_team_player_id:
+                    selectedPlayer.value
+                        .event_team_player_id,
+
+                draft_slot_id:
+                    selectedSlot.value.id,
+            }
+        );
+
         const data = await request(
             `/api/drafts/${draftId.value}/pick`,
             {
@@ -543,14 +582,11 @@ async function pickPlayer() {
                         offerId,
 
                     event_team_player_id:
-                        selectedPlayer
-                            .value
+                        selectedPlayer.value
                             .event_team_player_id,
 
                     draft_slot_id:
-                        selectedSlot
-                            .value
-                            .id,
+                        selectedSlot.value.id,
                 }),
             }
         );
@@ -564,14 +600,16 @@ async function pickPlayer() {
         selectedSlot.value =
             null;
 
-        /*
-         * Erst NACH erfolgreichem
-         * Pick löschen.
-         */
+        offer.value =
+            null;
+
+        pendingOffer.value =
+            null;
+
         activeOfferId.value =
             null;
 
-        offer.value =
+        error.value =
             null;
 
         await loadSlots();
@@ -582,9 +620,6 @@ async function pickPlayer() {
         ) {
             await loadOffer();
         } else {
-            pendingOffer.value =
-                null;
-
             rollCandidates.value =
                 [];
 
@@ -596,11 +631,12 @@ async function pickPlayer() {
             exception.message;
 
         console.error(
-            'Failed to draft player:',
+            'BACKEND PICK ERROR',
             exception
         );
     } finally {
-        loading.value = false;
+        loading.value =
+            false;
     }
 }
 

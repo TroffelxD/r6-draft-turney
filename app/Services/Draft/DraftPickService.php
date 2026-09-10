@@ -29,39 +29,29 @@ class DraftPickService
                 $player,
                 $slot
             ): DraftPick {
-                /*
-                 * Draft und Offer während
-                 * des Picks sperren.
-                 */
-                $lockedDraft =
-                    Draft::query()
-                        ->whereKey(
-                            $draft->id
-                        )
-                        ->lockForUpdate()
-                        ->firstOrFail();
 
-                $lockedOffer =
-                    DraftOffer::query()
-                        ->whereKey(
-                            $offer->id
-                        )
-                        ->lockForUpdate()
-                        ->firstOrFail();
+                $draft = Draft::query()
+                    ->lockForUpdate()
+                    ->findOrFail(
+                        $draft->id
+                    );
 
-                /*
-                 * Erst NACH Lock validieren.
-                 */
+                $offer = DraftOffer::query()
+                    ->lockForUpdate()
+                    ->findOrFail(
+                        $offer->id
+                    );
+
                 $this->validator
                     ->validatePlayerPick(
-                        $lockedDraft,
-                        $lockedOffer,
+                        $draft,
+                        $offer,
                         $player,
                         $slot
                     );
 
                 $pickNumber =
-                    $lockedDraft
+                    $draft
                         ->picks()
                         ->where(
                             'pick_type',
@@ -70,36 +60,35 @@ class DraftPickService
                         ->count()
                     + 1;
 
-                $pick =
-                    $lockedDraft
-                        ->picks()
-                        ->create([
-                            'event_team_player_id' =>
-                                $player->id,
+                $pick = $draft
+                    ->picks()
+                    ->create([
+                        'event_team_player_id' =>
+                            $player->id,
 
-                            'event_team_coach_id' =>
-                                null,
+                        'event_team_coach_id' =>
+                            null,
 
-                            'draft_slot_id' =>
-                                $slot->id,
+                        'draft_slot_id' =>
+                            $slot->id,
 
-                            'pick_type' =>
-                                'player',
+                        'pick_type' =>
+                            'player',
 
-                            'pick_number' =>
-                                $pickNumber,
-                        ]);
+                        'pick_number' =>
+                            $pickNumber,
+                    ]);
 
                 /*
-                 * Exakt DAS Offer verbrauchen,
-                 * das im Frontend angezeigt wurde.
+                 * Genau das angeklickte Offer
+                 * als verbraucht markieren.
                  */
-                $lockedOffer->update([
+                $offer->update([
                     'used' => true,
                 ]);
 
                 $this->advanceDraft(
-                    $lockedDraft
+                    $draft
                 );
 
                 return $pick->load([

@@ -16,91 +16,67 @@ class DraftPickValidator
         EventTeamPlayer $player,
         DraftSlot $slot
     ): void {
-        $this->validateDraftStatus($draft);
-
-        $this->validateOffer(
-            $draft,
-            $offer
-        );
-
-        $this->validatePlayerBelongsToOffer(
-            $offer,
-            $player
-        );
-
-        $this->validateStarter(
-            $player
-        );
-
-        $this->validatePlayerRating(
-            $player
-        );
-
-        $this->validateDuplicatePlayer(
-            $draft,
-            $player
-        );
-
-        $this->validateSlot(
-            $draft,
-            $slot
-        );
-
-        $this->validateRoleEligibility(
-            $player,
-            $slot
-        );
-    }
-
-    private function validateDraftStatus(
-        Draft $draft
-    ): void {
         if ($draft->status !== 'active') {
             throw new RuntimeException(
                 'Draft is not active.'
             );
         }
-    }
 
-    private function validateOffer(
-        Draft $draft,
-        DraftOffer $offer
-    ): void {
+        /*
+         * Offer gehört zu diesem Draft?
+         */
         if (
             (int) $offer->draft_id !==
             (int) $draft->id
         ) {
             throw new RuntimeException(
-                'Draft offer does not belong to this draft.'
+                sprintf(
+                    'Offer #%d belongs to draft #%d, not draft #%d.',
+                    $offer->id,
+                    $offer->draft_id,
+                    $draft->id
+                )
             );
         }
 
+        /*
+         * Richtige Runde?
+         */
         if (
             (int) $offer->round !==
             (int) $draft->current_round
         ) {
             throw new RuntimeException(
-                'Draft offer belongs to another round.'
+                sprintf(
+                    'Offer round %d does not match draft round %d.',
+                    $offer->round,
+                    $draft->current_round
+                )
             );
         }
 
         if ($offer->used) {
             throw new RuntimeException(
-                'Draft offer has already been used.'
+                sprintf(
+                    'Offer #%d has already been used.',
+                    $offer->id
+                )
             );
         }
 
         if ($offer->rerolled) {
             throw new RuntimeException(
-                'Draft offer has already been rerolled.'
+                sprintf(
+                    'Offer #%d has already been rerolled.',
+                    $offer->id
+                )
             );
         }
-    }
 
-    private function validatePlayerBelongsToOffer(
-        DraftOffer $offer,
-        EventTeamPlayer $player
-    ): void {
+        /*
+         * Spieler muss zum angebotenen
+         * historischen Team gehören.
+         */
         if (
             (int) $player->event_team_id !==
             (int) $offer->event_team_id
@@ -109,80 +85,73 @@ class DraftPickValidator
                 'Player does not belong to the displayed team.'
             );
         }
-    }
 
-    private function validateStarter(
-        EventTeamPlayer $player
-    ): void {
-        if ($player->status !== 'starter') {
+        if (
+            $player->status !==
+            'starter'
+        ) {
             throw new RuntimeException(
                 'Only starters can be drafted.'
             );
         }
-    }
 
-    private function validatePlayerRating(
-        EventTeamPlayer $player
-    ): void {
-        if ($player->overall_rating === null) {
+        if (
+            $player->overall_rating ===
+            null
+        ) {
             throw new RuntimeException(
                 'Player has no simulator rating.'
             );
         }
-    }
 
-    private function validateDuplicatePlayer(
-        Draft $draft,
-        EventTeamPlayer $player
-    ): void {
-        $exists = $draft
-            ->picks()
-            ->where(
-                'pick_type',
-                'player'
-            )
-            ->where(
-                'event_team_player_id',
-                $player->id
-            )
-            ->exists();
+        /*
+         * Spieler bereits gedraftet?
+         */
+        $playerAlreadyPicked =
+            $draft
+                ->picks()
+                ->where(
+                    'pick_type',
+                    'player'
+                )
+                ->where(
+                    'event_team_player_id',
+                    $player->id
+                )
+                ->exists();
 
-        if ($exists) {
+        if ($playerAlreadyPicked) {
             throw new RuntimeException(
                 'Player has already been drafted.'
             );
         }
-    }
 
-    private function validateSlot(
-        Draft $draft,
-        DraftSlot $slot
-    ): void {
-        if (
-            $slot->required_role_id === null
-        ) {
-            throw new RuntimeException(
-                'Draft slot has no required role.'
-            );
-        }
+        /*
+         * Slot bereits belegt?
+         */
+        $slotAlreadyFilled =
+            $draft
+                ->picks()
+                ->where(
+                    'pick_type',
+                    'player'
+                )
+                ->where(
+                    'draft_slot_id',
+                    $slot->id
+                )
+                ->exists();
 
-        $filled = $draft
-            ->picks()
-            ->where(
-                'pick_type',
-                'player'
-            )
-            ->where(
-                'draft_slot_id',
-                $slot->id
-            )
-            ->exists();
-
-        if ($filled) {
+        if ($slotAlreadyFilled) {
             throw new RuntimeException(
                 'Draft slot has already been filled.'
             );
         }
+
+        $this->validateRoleEligibility(
+            $player,
+            $slot
+        );
     }
 
     private function validateRoleEligibility(
@@ -192,18 +161,18 @@ class DraftPickValidator
         $slot->loadMissing(
             'requiredRole'
         );
-    
+
         $requiredRole =
             $slot->requiredRole;
-    
+
         if ($requiredRole === null) {
             throw new RuntimeException(
                 'Required role was not found.'
             );
         }
-    
+
         /*
-         * Historische Eligibility.
+         * Historisch gepflegte Rollen.
          */
         $explicitRoles = $player
             ->roles()
@@ -216,22 +185,22 @@ class DraftPickValidator
             ->pluck(
                 'role.slug'
             )
-            ->filter()
-            ->values();
-    
+            ->filter();
+
         /*
-         * Zwei stärkste Role Ratings.
+         * Zusätzlich die zwei stärksten
+         * Role-Ratings.
          */
         $ratingRoles = collect([
             'entry' =>
                 $player->entry_rating,
-    
+
             'flex' =>
                 $player->flex_rating,
-    
+
             'support' =>
                 $player->support_rating,
-    
+
             'igl' =>
                 $player->igl_rating,
         ])
@@ -242,27 +211,28 @@ class DraftPickValidator
             ->sortDesc()
             ->take(2)
             ->keys();
-    
+
         $allowedRoles =
             $explicitRoles
                 ->merge(
                     $ratingRoles
                 );
-    
+
         /*
-         * Historischer IGL
+         * Historischer IGL:
+         * IGL-Slot immer erlauben.
          */
         if ($player->is_igl) {
             $allowedRoles->push(
                 'igl'
             );
         }
-    
+
         $allowedRoles =
             $allowedRoles
                 ->unique()
                 ->values();
-    
+
         if (
             $allowedRoles->contains(
                 $requiredRole->slug
@@ -270,13 +240,14 @@ class DraftPickValidator
         ) {
             return;
         }
-    
+
         throw new RuntimeException(
             sprintf(
-                '%s is not eligible for %s.',
-                $player->player?->nickname
+                '%s cannot be drafted as %s.',
+                $player
+                    ->player
+                    ?->nickname
                     ?? 'Player',
-    
                 $requiredRole->name
             )
         );
