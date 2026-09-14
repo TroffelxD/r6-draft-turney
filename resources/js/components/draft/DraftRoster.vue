@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { getPlayerRoleSlugs } from './playerRoles.js';
 
 const props = defineProps({
     slots: {
@@ -34,88 +35,6 @@ const filledCount = computed(() => {
     ).length;
 });
 
-function eligibleRoles(player) {
-    if (!player) {
-        return [];
-    }
-
-    /*
-     * Backend-Eligibility bevorzugen.
-     */
-    if (
-        Array.isArray(
-            player.eligible_roles
-        ) &&
-        player.eligible_roles.length > 0
-    ) {
-        return player
-            .eligible_roles
-            .map(
-                role => role.slug
-            );
-    }
-
-    /*
-     * Fallback für historische Daten,
-     * bei denen noch keine RoleRows
-     * vorhanden sind.
-     */
-    const ratings = [
-        {
-            slug: 'entry',
-            rating:
-                player.ratings?.entry,
-        },
-
-        {
-            slug: 'flex',
-            rating:
-                player.ratings?.flex,
-        },
-
-        {
-            slug: 'support',
-            rating:
-                player.ratings?.support,
-        },
-    ];
-
-    const result = ratings
-        .filter(
-            item =>
-                item.rating !== null &&
-                item.rating !== undefined
-        )
-        .sort(
-            (a, b) =>
-                b.rating -
-                a.rating
-        )
-        .slice(
-            0,
-            2
-        )
-        .map(
-            item =>
-                item.slug
-        );
-
-    /*
-     * Nur echte IGLs dürfen
-     * den IGL-Slot benutzen.
-     */
-    if (
-        player.historical_role
-            ?.is_igl
-    ) {
-        result.push('igl');
-    }
-
-    return [
-        ...new Set(result),
-    ];
-}
-
 function playerCanFill(slot) {
     if (!props.selectedPlayer) {
         return true;
@@ -125,7 +44,7 @@ function playerCanFill(slot) {
         return false;
     }
 
-    return eligibleRoles(
+    return getPlayerRoleSlugs(
         props.selectedPlayer
     ).includes(
         slot.role.slug

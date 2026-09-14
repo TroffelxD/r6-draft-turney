@@ -1,7 +1,7 @@
 <?php
 
 test('the application returns a successful response', function () {
-    $response = $this->get('/');
+    $response = $this->withoutVite()->get('/draft');
 
-    $response->assertStatus(200);
+    $response->assertSuccessful();
 });

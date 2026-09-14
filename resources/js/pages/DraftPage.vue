@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { getPlayerRoleSlugs } from '../components/draft/playerRoles.js';
 
 import DraftHeader from '../components/draft/DraftHeader.vue';
 import TeamOffer from '../components/draft/TeamOffer.vue';
@@ -15,15 +16,6 @@ import TeamRoll from '../components/draft/TeamRoll.vue';
 const draft = ref(null);
 
 const offer = ref(null);
-
-/*
- * Die ID des aktuell gültigen Backend-Offers.
- *
- * Wichtig:
- * offer.value kann während der Rolling-Animation null sein.
- * activeOfferId bleibt trotzdem erhalten.
- */
-const activeOfferId = ref(null);
 
 const slots = ref([]);
 
@@ -73,21 +65,7 @@ const difficulties = [
 |--------------------------------------------------------------------------
 */
 
-const currentOfferId = computed(() => {
-    if (offer.value?.id) {
-        return offer.value.id;
-    }
-
-    if (pendingOffer.value?.id) {
-        return pendingOffer.value.id;
-    }
-
-    if (activeOfferId.value) {
-        return activeOfferId.value;
-    }
-
-    return null;
-});
+const draftFinished = computed(() => draft.value?.status === 'players_complete');
 
 /*
 |--------------------------------------------------------------------------
@@ -102,6 +80,7 @@ async function request(
     const response = await fetch(
         url,
         {
+            ...options,
             headers: {
                 Accept: 'application/json',
 
@@ -110,8 +89,6 @@ async function request(
 
                 ...options.headers,
             },
-
-            ...options,
         }
     );
 
@@ -155,7 +132,6 @@ async function startDraft(
     draft.value = null;
 
     offer.value = null;
-    activeOfferId.value = null;
 
     pendingOffer.value = null;
     rollCandidates.value = [];
@@ -259,107 +235,6 @@ async function loadSlots() {
 
     slots.value =
         data.slots;
-}
-
-/*
-|--------------------------------------------------------------------------
-| Player Role Helper
-|--------------------------------------------------------------------------
-*/
-
-function getPlayerRoleSlugs(
-    player
-) {
-    if (!player) {
-        return [];
-    }
-
-    /*
-     * Historische Rollen.
-     */
-    const explicitRoles =
-        player.eligible_roles
-            ?.map(
-                role => role.slug
-            )
-        ?? [];
-
-    /*
-     * Rating-basierter Fallback.
-     */
-    const ratingRoles = [
-        {
-            slug: 'entry',
-            rating:
-                player.ratings?.entry,
-        },
-
-        {
-            slug: 'flex',
-            rating:
-                player.ratings?.flex,
-        },
-
-        {
-            slug: 'support',
-            rating:
-                player.ratings?.support,
-        },
-
-        {
-            slug: 'igl',
-            rating:
-                player.ratings?.igl,
-        },
-    ]
-        .filter(
-            role =>
-                role.rating !== null
-                &&
-                role.rating !== undefined
-        )
-        .sort(
-            (a, b) =>
-                b.rating -
-                a.rating
-        )
-        .slice(
-            0,
-            2
-        )
-        .map(
-            role =>
-                role.slug
-        );
-
-    /*
-     * Explizite + zwei stärkste
-     * Ratings kombinieren.
-     */
-    const roles = [
-        ...explicitRoles,
-        ...ratingRoles,
-    ];
-
-    /*
-     * Echter historischer IGL:
-     * IGL sowieso erlauben.
-     */
-    if (
-        player
-            .historical_role
-            ?.is_igl
-    ) {
-        roles.push(
-            'igl'
-        );
-    }
-
-    return [
-        ...new Set(
-            roles
-        ),
-    ];
 }
 
 /*
@@ -516,36 +391,11 @@ async function pickPlayer() {
      * Das sichtbare Offer ist die Wahrheit.
      */
     const offerId =
-        offer.value?.id
-        ?? pendingOffer.value?.id
-        ?? null;
+        offer.value?.id ?? null;
 
     if (!offerId) {
-        console.error(
-            'FRONTEND OFFER ERROR',
-            {
-                draft:
-                    draft.value,
-
-                draftId:
-                    draftId.value,
-
-                offer:
-                    offer.value,
-
-                pendingOffer:
-                    pendingOffer.value,
-
-                selectedPlayer:
-                    selectedPlayer.value,
-
-                selectedSlot:
-                    selectedSlot.value,
-            }
-        );
-
         error.value =
-            'FRONTEND: Offer ID is missing.';
+            'The draft offer is invalid. Please start a new draft.';
 
         return;
     }
@@ -554,24 +404,6 @@ async function pickPlayer() {
     error.value = null;
 
     try {
-        console.log(
-            'Sending draft pick',
-            {
-                draft_id:
-                    draftId.value,
-
-                draft_offer_id:
-                    offerId,
-
-                event_team_player_id:
-                    selectedPlayer.value
-                        .event_team_player_id,
-
-                draft_slot_id:
-                    selectedSlot.value.id,
-            }
-        );
-
         const data = await request(
             `/api/drafts/${draftId.value}/pick`,
             {
@@ -604,9 +436,6 @@ async function pickPlayer() {
             null;
 
         pendingOffer.value =
-            null;
-
-        activeOfferId.value =
             null;
 
         error.value =
@@ -675,11 +504,6 @@ async function reroll() {
 
         draft.value =
             data.draft;
-
-        /*
-         * startOfferRoll setzt automatisch
-         * die neue activeOfferId.
-         */
         startOfferRoll(
             data
         );
@@ -714,14 +538,11 @@ function startOfferRoll(
     /*
      * Backend muss ein Offer liefern.
      */
-    if (!data.offer) {
+    if (!data.offer?.id) {
         error.value =
-            'Server returned no draft offer.';
+            'The server returned an invalid draft offer. Please start a new draft.';
 
         offer.value =
-            null;
-
-        activeOfferId.value =
             null;
 
         pendingOffer.value =
@@ -735,15 +556,6 @@ function startOfferRoll(
 
         return;
     }
-
-    /*
-     * Backend-ID separat speichern.
-     *
-     * Diese bleibt gültig,
-     * auch während offer.value null ist.
-     */
-    activeOfferId.value =
-        data.offer.id;
 
     /*
      * Das tatsächliche Ergebnis.
@@ -806,13 +618,6 @@ function finishOfferRoll() {
 
     offer.value =
         pendingOffer.value;
-
-    /*
-     * Sicherheitsnetz:
-     * Offer-ID erneut übernehmen.
-     */
-    activeOfferId.value =
-        offer.value.id;
 
     pendingOffer.value =
         null;

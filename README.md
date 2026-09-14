@@ -1,3 +1,46 @@
+# Project cleanup and draft fix (2026-09-14)
+
+The API now uses a single controller at `app/Http/Controllers/Api/DraftController.php`.
+The misplaced duplicate at `app/Http/Controllers/DraftController.php` must be removed
+when applying these files to an existing checkout. Offers return the persisted
+`draft_offers.id`, the team rating and player role data expected by Vue. Picks and
+rerolls use the same offer lifecycle, and the UI displays completion after five picks.
+
+After replacing the project files, keep your existing `.env` and database, then run:
+
+```bash
+composer install
+composer dump-autoload
+php artisan optimize:clear
+php artisan migrate
+npm ci
+npm run build
+```
+
+The two new migrations retain existing picks and add the missing reroll columns.
+Do not use `migrate:fresh` to apply this update. The nullable legacy pick fields
+cannot be rolled back to required fields while new-system picks exist.
+Start a new draft after updating and reload the browser to use the rebuilt assets.
+
+Verification:
+
+```bash
+php artisan test --compact
+npm test
+```
+
+Verified here: 6 PHP tests (62 assertions), 5 frontend tests, and PHP formatting.
+The regular Vite production build could not run in the restricted execution
+environment (`spawn EPERM`). Vue script/template compilation passed, but run
+`npm run build` locally before using the updated application.
+
+The source archive excludes dependencies, `.env`, Git history, compiled assets,
+logs and runtime caches. Historical JSON datasets are included. The remainder of
+this README contains the original project background and roadmap; its progress
+checklists predate this repair.
+
+---
+
 # R6 Tournament Simulator
 
 A historical Rainbow Six Siege esports draft and tournament simulator built with Laravel.
