@@ -16,11 +16,22 @@ class Coach extends Model
 
     public function country(): BelongsTo
     {
-        return $this->belongsTo(Country::class);
+        return $this->belongsTo(
+            Country::class
+        );
     }
 
     public function teamVersions(): HasMany
     {
-        return $this->hasMany(TeamVersionCoach::class);
+        return $this->hasMany(
+            TeamVersionCoach::class
+        );
+    }
+
+    public function eventTeams(): HasMany
+    {
+        return $this->hasMany(
+            EventTeamCoach::class
+        );
     }
 }
