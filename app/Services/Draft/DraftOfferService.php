@@ -13,17 +13,25 @@ class DraftOfferService
     ) {
     }
 
-    /**
-     * Gibt das aktuelle aktive Offer zurück.
-     *
-     * Falls noch kein Offer für die aktuelle
-     * Runde existiert, wird automatisch eines erstellt.
-     */
     public function current(
         Draft $draft
     ): DraftOffer {
+        if (
+            $draft->status !== 'active'
+            ||
+            $draft->phase !== 'players'
+        ) {
+            throw new RuntimeException(
+                'Player draft is not active.'
+            );
+        }
+
         $existingOffer = $draft
             ->offers()
+            ->where(
+                'phase',
+                'players'
+            )
             ->where(
                 'round',
                 $draft->current_round
@@ -50,27 +58,10 @@ class DraftOfferService
             return $existingOffer;
         }
 
-        return $this->createOffer(
-            $draft
-        );
-    }
-
-    /**
-     * Erstellt ein neues Offer für
-     * die aktuelle Draft-Runde.
-     */
-    private function createOffer(
-        Draft $draft
-    ): DraftOffer {
-        if ($draft->status !== 'active') {
-            throw new RuntimeException(
-                'Draft is not active.'
+        $eventTeam =
+            $this->pool->randomTeam(
+                $draft
             );
-        }
-
-        $eventTeam = $this->pool->randomTeam(
-            $draft
-        );
 
         if ($eventTeam === null) {
             throw new RuntimeException(
@@ -86,6 +77,9 @@ class DraftOfferService
 
                 'round' =>
                     $draft->current_round,
+
+                'phase' =>
+                    'players',
 
                 'used' =>
                     false,

@@ -33,4 +33,20 @@ Route::prefix('drafts')->group(function () {
         '/{draft}/reroll',
         [DraftController::class, 'reroll']
     );
+
+    Route::get(
+        '/{draft}/coach-offer',
+        [
+            DraftController::class,
+            'coachOffer',
+        ]
+    );
+    
+    Route::post(
+        '/{draft}/coach-pick',
+        [
+            DraftController::class,
+            'coachPick',
+        ]
+    );
 });

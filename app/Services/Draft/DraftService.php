@@ -21,20 +21,17 @@ class DraftService
         }
 
         return Draft::create([
-            'status' =>
-                'active',
+            'status' => 'active',
+            'phase' => 'players',
 
-            'difficulty' =>
-                $difficulty,
+            'difficulty' => $difficulty,
 
             'max_rerolls' =>
                 $config['rerolls'],
 
-            'rerolls_used' =>
-                0,
+            'rerolls_used' => 0,
 
-            'current_round' =>
-                1,
+            'current_round' => 1,
 
             'include_t2' =>
                 $config['include_t2'],

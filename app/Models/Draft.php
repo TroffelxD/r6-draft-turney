@@ -9,6 +9,7 @@ class Draft extends Model
 {
     protected $fillable = [
         'status',
+        'phase',
         'difficulty',
         'max_rerolls',
         'rerolls_used',

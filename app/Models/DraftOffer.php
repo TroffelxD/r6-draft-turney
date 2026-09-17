@@ -11,6 +11,7 @@ class DraftOffer extends Model
         'draft_id',
         'event_team_id',
         'round',
+        'phase',
         'used',
         'rerolled',
     ];

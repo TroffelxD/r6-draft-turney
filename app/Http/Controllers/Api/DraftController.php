@@ -16,6 +16,11 @@ use App\Services\Draft\RerollService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
+use App\Models\EventTeamCoach;
+
+use App\Services\Draft\CoachOfferService;
+use App\Services\Draft\CoachPickService;
+use App\Services\Draft\CoachPoolService;
 
 class DraftController extends Controller
 {
@@ -459,28 +464,38 @@ class DraftController extends Controller
 
             'status' => $draft->status,
 
-            'difficulty' => $draft->difficulty,
+            'phase' => $draft->phase,
 
-            'round' => $draft->current_round,
+            'difficulty' =>
+                $draft->difficulty,
 
-            'players_drafted' => $playerPickCount,
+            'round' =>
+                $draft->current_round,
 
-            'players_remaining' => max(
-                0,
-                5 - $playerPickCount
-            ),
+            'players_drafted' =>
+                $playerPickCount,
 
-            'max_rerolls' => $draft->max_rerolls,
+            'players_remaining' =>
+                max(
+                    0,
+                    5 - $playerPickCount
+                ),
 
-            'rerolls_used' => $draft->rerolls_used,
+            'max_rerolls' =>
+                $draft->max_rerolls,
 
-            'rerolls_remaining' => max(
-                0,
-                $draft->max_rerolls
-                - $draft->rerolls_used
-            ),
+            'rerolls_used' =>
+                $draft->rerolls_used,
 
-            'include_t2' => $draft->include_t2,
+            'rerolls_remaining' =>
+                max(
+                    0,
+                    $draft->max_rerolls
+                    - $draft->rerolls_used
+                ),
+
+            'include_t2' =>
+                $draft->include_t2,
         ];
     }
 
@@ -715,7 +730,226 @@ class DraftController extends Controller
         abort_if(
             $draft->status !== 'active',
             422,
-            'Player draft is not active.'
+            'Draft is not active.'
         );
+
+        abort_if(
+            $draft->phase !== 'players',
+            422,
+            'Player draft is already complete.'
+        );
+    }
+
+    public function coachOffer(
+        Draft $draft,
+        CoachOfferService $offerService,
+        CoachPoolService $poolService
+    ): JsonResponse {
+        try {
+            $offer =
+                $offerService->current(
+                    $draft
+                );
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'message' =>
+                    $exception->getMessage(),
+            ], 422);
+        }
+
+        $offer->loadMissing([
+            'eventTeam.team',
+            'eventTeam.event',
+            'eventTeam.coaches.coach',
+        ]);
+
+        return response()->json([
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
+
+            'offer' => [
+                'id' =>
+                    $offer->id,
+
+                'event_team_id' =>
+                    $offer->event_team_id,
+
+                'team' => [
+                    'id' =>
+                        $offer
+                            ->eventTeam
+                            ->team
+                            ?->id,
+
+                    'name' =>
+                        $offer
+                            ->eventTeam
+                            ->team
+                            ?->name,
+                ],
+
+                'event' => [
+                    'id' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->id,
+
+                    'name' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->name,
+
+                    'year' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->year,
+                ],
+
+                'coaches' =>
+                    $offer
+                        ->eventTeam
+                        ->coaches
+                        ->map(
+                            fn ($coach) => [
+                                'event_team_coach_id' =>
+                                    $coach->id,
+
+                                'coach_id' =>
+                                    $coach
+                                        ->coach
+                                        ?->id,
+
+                                'nickname' =>
+                                    $coach
+                                        ->coach
+                                        ?->nickname,
+
+                                'role' =>
+                                    $coach->role,
+
+                                'overall_rating' =>
+                                    $coach
+                                        ->overall_rating,
+
+                                'ratings' => [
+                                    'strategy' =>
+                                        $coach
+                                            ->strategy_rating,
+
+                                    'adaptability' =>
+                                        $coach
+                                            ->adaptability_rating,
+
+                                    'map_pool' =>
+                                        $coach
+                                            ->map_pool_rating,
+                                ],
+                            ]
+                        )
+                        ->values(),
+            ],
+
+            'roll_candidates' =>
+                $poolService
+                    ->rollCandidates(
+                        $draft,
+                        $offer->eventTeam
+                    ),
+        ]);
+    }
+
+    public function coachPick(
+        Request $request,
+        Draft $draft,
+        CoachPickService $pickService
+    ): JsonResponse {
+        $validated =
+            $request->validate([
+                'draft_offer_id' => [
+                    'required',
+                    'integer',
+                    'exists:draft_offers,id',
+                ],
+    
+                'event_team_coach_id' => [
+                    'required',
+                    'integer',
+                    'exists:event_team_coaches,id',
+                ],
+            ]);
+    
+        $offer = DraftOffer::query()
+            ->where(
+                'draft_id',
+                $draft->id
+            )
+            ->findOrFail(
+                $validated[
+                    'draft_offer_id'
+                ]
+            );
+    
+        $coach = EventTeamCoach::query()
+            ->with([
+                'coach',
+                'eventTeam.team',
+                'eventTeam.event',
+            ])
+            ->findOrFail(
+                $validated[
+                    'event_team_coach_id'
+                ]
+            );
+    
+        try {
+            $pick =
+                $pickService->pick(
+                    $draft,
+                    $offer,
+                    $coach
+                );
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'message' =>
+                    $exception->getMessage(),
+            ], 422);
+        }
+    
+        return response()->json([
+            'message' =>
+                'Coach drafted.',
+    
+            'coach' => [
+                'nickname' =>
+                    $pick
+                        ->eventTeamCoach
+                        ?->coach
+                        ?->nickname,
+    
+                'team' =>
+                    $pick
+                        ->eventTeamCoach
+                        ?->eventTeam
+                        ?->team
+                        ?->name,
+    
+                'event' =>
+                    $pick
+                        ->eventTeamCoach
+                        ?->eventTeam
+                        ?->event
+                        ?->name,
+            ],
+    
+            'draft' =>
+                $this->draftData(
+                    $draft->fresh()
+                ),
+        ]);
     }
 }

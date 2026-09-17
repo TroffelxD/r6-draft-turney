@@ -104,24 +104,29 @@ class DraftPickService
     private function advanceDraft(
         Draft $draft
     ): void {
-        $playerCount =
-            $draft
-                ->picks()
-                ->where(
-                    'pick_type',
-                    'player'
-                )
-                ->count();
-
+        $playerCount = $draft
+            ->picks()
+            ->where(
+                'pick_type',
+                'player'
+            )
+            ->count();
+    
+        /*
+         * 5 aktive Spieler vorhanden:
+         *
+         * Draft bleibt aktiv,
+         * aber Phase wechselt zu Coach.
+         */
         if ($playerCount >= 5) {
             $draft->update([
-                'status' =>
-                    'players_complete',
+                'status' => 'active',
+                'phase' => 'coach',
             ]);
-
+    
             return;
         }
-
+    
         $draft->increment(
             'current_round'
         );
