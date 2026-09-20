@@ -458,44 +458,94 @@ class DraftController extends Controller
                 'player'
             )
             ->count();
-
+    
+        $coachPick = $draft
+            ->picks()
+            ->where(
+                'pick_type',
+                'coach'
+            )
+            ->with([
+                'eventTeamCoach.coach',
+                'eventTeamCoach.eventTeam.team',
+                'eventTeamCoach.eventTeam.event',
+            ])
+            ->first();
+    
         return [
-            'id' => $draft->id,
-
-            'status' => $draft->status,
-
-            'phase' => $draft->phase,
-
+            'id' =>
+                $draft->id,
+    
+            'status' =>
+                $draft->status,
+    
+            'phase' =>
+                $draft->phase,
+    
             'difficulty' =>
                 $draft->difficulty,
-
+    
             'round' =>
                 $draft->current_round,
-
+    
             'players_drafted' =>
                 $playerPickCount,
-
+    
             'players_remaining' =>
                 max(
                     0,
                     5 - $playerPickCount
                 ),
-
+    
             'max_rerolls' =>
                 $draft->max_rerolls,
-
+    
             'rerolls_used' =>
                 $draft->rerolls_used,
-
+    
             'rerolls_remaining' =>
                 max(
                     0,
                     $draft->max_rerolls
                     - $draft->rerolls_used
                 ),
-
+    
             'include_t2' =>
                 $draft->include_t2,
+    
+            'coach' =>
+                $coachPick
+                    ? [
+                        'event_team_coach_id' =>
+                            $coachPick
+                                ->event_team_coach_id,
+    
+                        'nickname' =>
+                            $coachPick
+                                ->eventTeamCoach
+                                ?->coach
+                                ?->nickname,
+    
+                        'role' =>
+                            $coachPick
+                                ->eventTeamCoach
+                                ?->role,
+    
+                        'team' =>
+                            $coachPick
+                                ->eventTeamCoach
+                                ?->eventTeam
+                                ?->team
+                                ?->name,
+    
+                        'event' =>
+                            $coachPick
+                                ->eventTeamCoach
+                                ?->eventTeam
+                                ?->event
+                                ?->name,
+                    ]
+                    : null,
         ];
     }
 

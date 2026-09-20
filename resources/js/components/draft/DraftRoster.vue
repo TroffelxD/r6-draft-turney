@@ -22,6 +22,11 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+
+    coach: {
+        type: Object,
+        default: null,
+    },
 });
 
 defineEmits([
@@ -243,6 +248,54 @@ function slotClasses(slot) {
                     >
                         Empty
                     </span>
+                </div>
+
+                <div
+                    class="my-5 border-t border-zinc-800"
+                ></div>
+                            
+                <div>
+                    <p
+                        class="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500"
+                    >
+                        Staff
+                    </p>
+                
+                    <div
+                        class="rounded-xl border border-zinc-800 bg-zinc-950/50 p-4"
+                    >
+                        <div
+                            class="flex items-center justify-between gap-4"
+                        >
+                            <div>
+                                <p
+                                    class="text-[10px] uppercase text-zinc-500"
+                                >
+                                    Coach
+                                </p>
+                            
+                                <p
+                                    class="mt-1 font-bold"
+                                >
+                                    {{
+                                        coach?.nickname
+                                        ?? 'Empty'
+                                    }}
+                                </p>
+                            </div>
+                        
+                            <div
+                                v-if="coach"
+                                class="text-right"
+                            >
+                                <p
+                                    class="text-xs text-zinc-500"
+                                >
+                                    {{ coach.team }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </button>
         </div>

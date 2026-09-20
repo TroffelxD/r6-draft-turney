@@ -6,6 +6,7 @@ import DraftHeader from '../components/draft/DraftHeader.vue';
 import TeamOffer from '../components/draft/TeamOffer.vue';
 import DraftRoster from '../components/draft/DraftRoster.vue';
 import TeamRoll from '../components/draft/TeamRoll.vue';
+import CoachOffer from '../components/draft/CoachOffer.vue';
 
 /*
 |--------------------------------------------------------------------------
@@ -444,10 +445,21 @@ async function pickPlayer() {
         await loadSlots();
 
         if (
-            draft.value.status ===
-            'active'
+            draft.value.phase ===
+            'players'
         ) {
             await loadOffer();
+        
+            return;
+        }
+
+        if (
+            draft.value.phase ===
+            'coach'
+        ) {
+            await loadCoachOffer();
+        
+            return;
         } else {
             rollCandidates.value =
                 [];
@@ -526,57 +538,35 @@ async function reroll() {
 |--------------------------------------------------------------------------
 */
 
-function startOfferRoll(
-    data
-) {
-    selectedPlayer.value =
-        null;
+function startOfferRoll(data) {
+    selectedPlayer.value = null;
+    selectedSlot.value = null;
 
-    selectedSlot.value =
-        null;
+    rollType.value =
+        'players';
 
-    /*
-     * Backend muss ein Offer liefern.
-     */
-    if (!data.offer?.id) {
+    if (!data.offer) {
         error.value =
-            'The server returned an invalid draft offer. Please start a new draft.';
+            'Server returned no draft offer.';
 
-        offer.value =
-            null;
-
-        pendingOffer.value =
-            null;
-
-        rollCandidates.value =
-            [];
-
-        rolling.value =
-            false;
+        offer.value = null;
+        pendingOffer.value = null;
+        rolling.value = false;
 
         return;
     }
 
-    /*
-     * Das tatsächliche Ergebnis.
-     */
+    activeOfferId.value =
+        data.offer.id;
+
     pendingOffer.value =
         data.offer;
 
-    /*
-     * Teams für Roulette.
-     */
     rollCandidates.value =
-        data.roll_candidates
-        ?? [];
+        data.roll_candidates ?? [];
 
-    /*
-     * Keine ausreichenden Kandidaten:
-     * Offer ohne Animation anzeigen.
-     */
     if (
-        rollCandidates.value.length <=
-        1
+        rollCandidates.value.length <= 1
     ) {
         offer.value =
             pendingOffer.value;
@@ -590,17 +580,8 @@ function startOfferRoll(
         return;
     }
 
-    /*
-     * Normales Roulette:
-     *
-     * TeamOffer ausblenden,
-     * TeamRoll anzeigen.
-     */
-    offer.value =
-        null;
-
-    rolling.value =
-        true;
+    offer.value = null;
+    rolling.value = true;
 }
 
 /*
@@ -610,20 +591,209 @@ function startOfferRoll(
 */
 
 function finishOfferRoll() {
-    if (!pendingOffer.value) {
-        rolling.value = false;
+    rolling.value =
+        false;
+
+    if (
+        rollType.value ===
+        'players'
+    ) {
+        if (
+            pendingOffer.value
+        ) {
+            offer.value =
+                pendingOffer.value;
+
+            activeOfferId.value =
+                pendingOffer.value.id;
+
+            pendingOffer.value =
+                null;
+        }
 
         return;
     }
 
-    offer.value =
-        pendingOffer.value;
+    if (
+        rollType.value ===
+        'coach'
+    ) {
+        if (
+            pendingCoachOffer.value
+        ) {
+            coachOffer.value =
+                pendingCoachOffer.value;
 
-    pendingOffer.value =
+            pendingCoachOffer.value =
+                null;
+        }
+
+        return;
+    }
+}
+
+async function loadCoachOffer() {
+    if (!draftId.value) {
+        return;
+    }
+
+    loading.value = true;
+    error.value = null;
+
+    try {
+        const data = await request(
+            `/api/drafts/${draftId.value}/coach-offer`
+        );
+
+        draft.value =
+            data.draft;
+
+        selectedCoach.value =
+            null;
+
+        pendingCoachOffer.value =
+            data.offer;
+
+        rollCandidates.value =
+            data.roll_candidates ?? [];
+
+        rollType.value =
+            'coach';
+
+        if (
+            rollCandidates.value.length <= 1
+        ) {
+            coachOffer.value =
+                data.offer;
+
+            pendingCoachOffer.value =
+                null;
+
+            rolling.value =
+                false;
+
+            return;
+        }
+
+        coachOffer.value =
+            null;
+
+        rolling.value =
+            true;
+    } catch (exception) {
+        error.value =
+            exception.message;
+
+        console.error(
+            'Failed to load coach offer:',
+            exception
+        );
+    } finally {
+        loading.value =
+            false;
+    }
+}
+
+function selectCoach(
+    coach
+) {
+    if (
+        loading.value ||
+        rolling.value
+    ) {
+        return;
+    }
+
+    if (
+        selectedCoach.value
+            ?.event_team_coach_id
+        ===
+        coach.event_team_coach_id
+    ) {
+        selectedCoach.value =
+            null;
+
+        return;
+    }
+
+    selectedCoach.value =
+        coach;
+
+    error.value =
+        null;
+}
+
+async function pickCoach() {
+    if (
+        loading.value ||
+        rolling.value
+    ) {
+        return;
+    }
+
+    if (!coachOffer.value) {
+        error.value =
+            'No coach offer available.';
+
+        return;
+    }
+
+    if (!selectedCoach.value) {
+        error.value =
+            'Please select a coach.';
+
+        return;
+    }
+
+    loading.value =
+        true;
+
+    error.value =
         null;
 
-    rolling.value =
-        false;
+    try {
+        const data = await request(
+            `/api/drafts/${draftId.value}/coach-pick`,
+            {
+                method: 'POST',
+
+                body:
+                    JSON.stringify({
+                        draft_offer_id:
+                            coachOffer.value.id,
+
+                        event_team_coach_id:
+                            selectedCoach.value
+                                .event_team_coach_id,
+                    }),
+            }
+        );
+
+        draft.value =
+            data.draft;
+
+        coachOffer.value =
+            null;
+
+        selectedCoach.value =
+            null;
+
+        /*
+         * Backend sollte jetzt:
+         * phase = substitute_1
+         */
+    } catch (exception) {
+        error.value =
+            exception.message;
+
+        console.error(
+            'Failed to draft coach:',
+            exception
+        );
+    } finally {
+        loading.value =
+            false;
+    }
 }
 
 /*
@@ -811,6 +981,28 @@ function resetError() {
                         "
                     />
 
+                    <CoachOffer
+                        v-else-if="
+                            draft.phase === 'coach'
+                            &&
+                            coachOffer
+                        "
+                        :key="coachOffer.id"
+                        :offer="coachOffer"
+                        :selected-coach="
+                            selectedCoach
+                        "
+                        :loading="
+                            loading
+                        "
+                        @select-coach="
+                            selectCoach
+                        "
+                        @confirm="
+                            pickCoach
+                        "
+                    />
+
                     <!-- PLAYER DRAFT COMPLETE -->
                     <section
                         v-else-if="
@@ -873,25 +1065,13 @@ function resetError() {
 
                     <!-- ROSTER -->
                     <DraftRoster
-                        :slots="
-                            slots
-                        "
-                        :selected-slot="
-                            selectedSlot
-                        "
-                        :selected-player="
-                            selectedPlayer
-                        "
-                        :loading="
-                            loading ||
-                            rolling
-                        "
-                        @select-slot="
-                            selectSlot
-                        "
-                        @confirm="
-                            pickPlayer
-                        "
+                        :slots="slots"
+                        :coach="draft.coach"
+                        :selected-slot="selectedSlot"
+                        :selected-player="selectedPlayer"
+                        :loading="loading || rolling"
+                        @select-slot="selectSlot"
+                        @confirm="pickPlayer"
                     />
                 </div>
             </template>
