@@ -49,4 +49,20 @@ Route::prefix('drafts')->group(function () {
             'coachPick',
         ]
     );
+    
+    Route::get(
+        '/{draft}/substitute-offer',
+        [
+            DraftController::class,
+            'substituteOffer',
+        ]
+    );
+
+    Route::post(
+        '/{draft}/substitute-pick',
+        [
+            DraftController::class,
+            'substitutePick',
+        ]
+    );
 });

@@ -21,6 +21,9 @@ use App\Models\EventTeamCoach;
 use App\Services\Draft\CoachOfferService;
 use App\Services\Draft\CoachPickService;
 use App\Services\Draft\CoachPoolService;
+use App\Services\Draft\SubstituteOfferService;
+use App\Services\Draft\SubstitutePickService;
+use App\Services\Draft\SubstitutePoolService;
 
 class DraftController extends Controller
 {
@@ -471,6 +474,21 @@ class DraftController extends Controller
                 'eventTeamCoach.eventTeam.event',
             ])
             ->first();
+
+        $substitutePicks = $draft
+            ->picks()
+            ->where(
+                'pick_type',
+                'substitute'
+            )
+            ->with([
+                'eventTeamPlayer.player',
+                'eventTeamPlayer.eventTeam.team',
+            ])
+            ->orderBy(
+                'pick_number'
+            )
+            ->get();
     
         return [
             'id' =>
@@ -546,6 +564,34 @@ class DraftController extends Controller
                                 ?->name,
                     ]
                     : null,
+            'substitutes' =>
+                $substitutePicks
+                    ->map(
+                        fn ($pick) => [
+                            'event_team_player_id' =>
+                                $pick
+                                    ->event_team_player_id,
+            
+                            'nickname' =>
+                                $pick
+                                    ->eventTeamPlayer
+                                    ?->player
+                                    ?->nickname,
+            
+                            'team' =>
+                                $pick
+                                    ->eventTeamPlayer
+                                    ?->eventTeam
+                                    ?->team
+                                    ?->name,
+            
+                            'overall_rating' =>
+                                $pick
+                                    ->eventTeamPlayer
+                                    ?->overall_rating,
+                        ]
+                    )
+                    ->values(),
         ];
     }
 
@@ -996,6 +1042,247 @@ class DraftController extends Controller
                         ?->name,
             ],
     
+            'draft' =>
+                $this->draftData(
+                    $draft->fresh()
+                ),
+        ]);
+    }
+
+    public function substituteOffer(
+        Draft $draft,
+        SubstituteOfferService $offerService,
+        SubstitutePoolService $poolService
+    ): JsonResponse {
+        try {
+            $offer =
+                $offerService->current(
+                    $draft
+                );
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'message' =>
+                    $exception->getMessage(),
+            ], 422);
+        }
+
+        $players =
+            $poolService
+                ->eligiblePlayers(
+                    $draft,
+                    $offer->eventTeam
+                );
+
+        return response()->json([
+            'draft' =>
+                $this->draftData(
+                    $draft
+                ),
+
+            'offer' => [
+                'id' =>
+                    $offer->id,
+
+                'phase' =>
+                    $offer->phase,
+
+                'event_team_id' =>
+                    $offer->event_team_id,
+
+                'team' => [
+                    'id' =>
+                        $offer
+                            ->eventTeam
+                            ->team
+                            ?->id,
+
+                    'name' =>
+                        $offer
+                            ->eventTeam
+                            ->team
+                            ?->name,
+                ],
+
+                'event' => [
+                    'id' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->id,
+
+                    'name' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->name,
+
+                    'year' =>
+                        $offer
+                            ->eventTeam
+                            ->event
+                            ?->year,
+                ],
+
+                'players' =>
+                    $players
+                        ->map(
+                            fn (
+                                $player
+                            ) => [
+                                'event_team_player_id' =>
+                                    $player->id,
+
+                                'player_id' =>
+                                    $player
+                                        ->player
+                                        ?->id,
+
+                                'nickname' =>
+                                    $player
+                                        ->player
+                                        ?->nickname,
+
+                                'historical_status' =>
+                                    $player->status,
+
+                                'overall_rating' =>
+                                    $player
+                                        ->overall_rating,
+
+                                'ratings' => [
+                                    'entry' =>
+                                        $player
+                                            ->entry_rating,
+
+                                    'flex' =>
+                                        $player
+                                            ->flex_rating,
+
+                                    'support' =>
+                                        $player
+                                            ->support_rating,
+
+                                    'igl' =>
+                                        $player
+                                            ->igl_rating,
+                                ],
+
+                                'historical_role' => [
+                                    'primary' =>
+                                        $player
+                                            ->primary_role,
+
+                                    'secondary' =>
+                                        $player
+                                            ->secondary_role,
+
+                                    'is_igl' =>
+                                        (bool)
+                                        $player
+                                            ->is_igl,
+                                ],
+                            ]
+                        )
+                        ->values(),
+            ],
+
+            'roll_candidates' =>
+                $poolService
+                    ->rollCandidates(
+                        $draft,
+                        $offer->eventTeam
+                    ),
+        ]);
+    }
+    public function substitutePick(
+        Request $request,
+        Draft $draft,
+        SubstitutePickService $pickService
+    ): JsonResponse {
+        $validated =
+            $request->validate([
+                'draft_offer_id' => [
+                    'required',
+                    'integer',
+                    'exists:draft_offers,id',
+                ],
+
+                'event_team_player_id' => [
+                    'required',
+                    'integer',
+                    'exists:event_team_players,id',
+                ],
+            ]);
+
+        $offer = DraftOffer::query()
+            ->where(
+                'draft_id',
+                $draft->id
+            )
+            ->findOrFail(
+                $validated[
+                    'draft_offer_id'
+                ]
+            );
+
+        $player =
+            EventTeamPlayer::query()
+                ->with([
+                    'player',
+                    'eventTeam.team',
+                    'eventTeam.event',
+                ])
+                ->findOrFail(
+                    $validated[
+                        'event_team_player_id'
+                    ]
+                );
+
+        try {
+            $pick =
+                $pickService->pick(
+                    $draft,
+                    $offer,
+                    $player
+                );
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'message' =>
+                    $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' =>
+                'Substitute drafted.',
+
+            'substitute' => [
+                'nickname' =>
+                    $pick
+                        ->eventTeamPlayer
+                        ?->player
+                        ?->nickname,
+
+                'team' =>
+                    $pick
+                        ->eventTeamPlayer
+                        ?->eventTeam
+                        ?->team
+                        ?->name,
+
+                'event' =>
+                    $pick
+                        ->eventTeamPlayer
+                        ?->eventTeam
+                        ?->event
+                        ?->name,
+
+                'overall_rating' =>
+                    $pick
+                        ->eventTeamPlayer
+                        ?->overall_rating,
+            ],
+
             'draft' =>
                 $this->draftData(
                     $draft->fresh()
