@@ -14,6 +14,10 @@ class EventTeamPlayer extends Model
         'player_id',
 
         'status',
+        'portrait_url',
+        'draft_role',
+        'role_source',
+        'role_source_url',
         'primary_role',
         'secondary_role',
         'is_igl',

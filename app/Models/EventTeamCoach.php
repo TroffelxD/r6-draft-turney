@@ -10,6 +10,10 @@ class EventTeamCoach extends Model
     protected $fillable = [
         'event_team_id',
         'coach_id',
+        'portrait_url',
+        'source_url',
+        'active_from',
+        'active_until',
 
         'role',
 

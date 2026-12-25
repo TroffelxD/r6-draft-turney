@@ -76,6 +76,8 @@ class RosterImportService
                                 'confidence'
                             ] ?? 'unknown',
 
+                        'historical_name' => $roster['team'],
+                        'logo_url' => $roster['logo_url'] ?? null,
                         'source_url' =>
                             $roster[
                                 'source_url'
@@ -163,7 +165,7 @@ class RosterImportService
                                 ]
                                 ?? 'coach',
                         ],
-                        []
+                        array_intersect_key($coachData, array_flip(['source_url', 'portrait_url', 'active_from', 'active_until']))
                     );
             }
         }
@@ -242,6 +244,8 @@ class RosterImportService
                         $player->id,
                 ],
                 [
+                    ...array_intersect_key($playerData, array_flip(['draft_role', 'role_source', 'role_source_url'])),
+                    'portrait_url' => $playerData['portrait_url'] ?? null,
                     'status' =>
                         $status,
 

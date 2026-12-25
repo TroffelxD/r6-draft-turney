@@ -109,7 +109,7 @@ class SubstitutePickValidator
             )
             ->exists();
 
-        if ($alreadyDrafted) {
+        if ($alreadyDrafted || in_array($player->player_id, $draft->coachStandInIds(), true)) {
             throw new RuntimeException(
                 'Player has already been drafted.'
             );

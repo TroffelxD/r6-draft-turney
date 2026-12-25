@@ -152,6 +152,7 @@ class SubstitutePoolService
     ) {
         $query = $eventTeam
             ->players()
+            ->getQuery()
             ->with([
                 'player',
                 'roles.role',
@@ -189,6 +190,7 @@ class SubstitutePoolService
             ->pluck(
                 'eventTeamPlayer.player_id'
             )
+            ->merge($draft->coachStandInIds())
             ->filter()
             ->unique()
             ->values();
@@ -223,11 +225,11 @@ class SubstitutePoolService
         return [
             'event_team_id' =>
                 $eventTeam->id,
+            'logo_url' => $eventTeam->logo_url,
 
             'team' =>
                 $eventTeam
-                    ->team
-                    ?->name,
+                    ->displayName(),
 
             'event' =>
                 $eventTeam

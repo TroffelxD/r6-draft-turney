@@ -12,7 +12,6 @@ class PlayerRoleSyncService
         EventTeamPlayer $player
     ): void {
         $roles = Role::query()
-            ->where('type', 'draft')
             ->whereIn(
                 'slug',
                 [
@@ -40,22 +39,39 @@ class PlayerRoleSyncService
 
         foreach ($ratings as $slug => $rating) {
 
-            if (!isset($roles[$slug])) {
+            if (! isset($roles[$slug])) {
                 continue;
             }
 
             EventTeamPlayerRole::updateOrCreate(
                 [
-                    'event_team_player_id' =>
-                        $player->id,
+                    'event_team_player_id' => $player->id,
 
-                    'role_id' =>
-                        $roles[$slug]->id,
+                    'role_id' => $roles[$slug]->id,
                 ],
                 [
                     'rating' => $rating,
                 ]
             );
+        }
+
+        // Reset only imported assignments. Keep manually managed roles intact.
+        $player->roles()->whereIn('source', ['profile', 'season'])->update([
+            'is_primary' => false, 'is_secondary' => false, 'is_eligible' => false,
+            'source' => null, 'source_url' => null, 'confidence' => 'unknown',
+        ]);
+
+        // Draft slots are suggestions, never evidence of a historical IGL.
+        $player->roles()->where('source', 'draft_fit')->update([
+            'is_eligible' => false,
+            'source' => null,
+            'confidence' => 'unknown',
+        ]);
+        if (isset($roles[$player->draft_role])) {
+            $player->roles()->where('role_id', $roles[$player->draft_role]->id)
+                ->whereNull('source')->where('is_primary', false)->where('is_secondary', false)
+                ->where('is_eligible', false)
+                ->update(['is_eligible' => true, 'source' => 'draft_fit', 'confidence' => 'low']);
         }
 
         $this->applyHistoricalRoles(
@@ -125,20 +141,17 @@ class PlayerRoleSyncService
                     'flex',
                     'support',
                     'igl',
-                ]
-                as $slug
+                ] as $slug
             ) {
-                if (!isset($roles[$slug])) {
+                if (! isset($roles[$slug])) {
                     continue;
                 }
 
                 $roleRow =
                     EventTeamPlayerRole::firstOrNew([
-                        'event_team_player_id' =>
-                            $player->id,
+                        'event_team_player_id' => $player->id,
 
-                        'role_id' =>
-                            $roles[$slug]->id,
+                        'role_id' => $roles[$slug]->id,
                     ]);
 
                 $roleRow->is_eligible = true;
@@ -154,8 +167,9 @@ class PlayerRoleSyncService
                         $primary !== 'igl';
                 }
 
-                $roleRow->confidence =
-                    'high';
+                $roleRow->confidence = $player->role_source === 'profile' ? 'medium' : 'high';
+                $roleRow->source = $player->role_source;
+                $roleRow->source_url = $player->role_source_url;
 
                 $roleRow->save();
             }
@@ -171,11 +185,9 @@ class PlayerRoleSyncService
     ): void {
         $row =
             EventTeamPlayerRole::firstOrNew([
-                'event_team_player_id' =>
-                    $player->id,
+                'event_team_player_id' => $player->id,
 
-                'role_id' =>
-                    $role->id,
+                'role_id' => $role->id,
             ]);
 
         $row->is_primary = $primary;
@@ -184,7 +196,9 @@ class PlayerRoleSyncService
 
         $row->is_eligible = $eligible;
 
-        $row->confidence = 'high';
+        $row->confidence = $player->role_source === 'profile' ? 'medium' : 'high';
+        $row->source = $player->role_source;
+        $row->source_url = $player->role_source_url;
 
         $row->save();
     }

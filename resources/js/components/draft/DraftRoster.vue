@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -414,6 +415,7 @@ function ratingClass(rating) {
                             "
                             class="mt-1 truncate font-black text-white"
                         >
+                            <RosterImage :src="getPickedPlayer(slot)?.portrait_url" :name="getPickedPlayerName(slot)" class="mr-2 inline-flex size-8 align-middle" />
                             {{
                                 getPickedPlayerName(
                                     slot
@@ -430,6 +432,7 @@ function ratingClass(rating) {
                             "
                             class="mt-1 truncate font-black text-white"
                         >
+                            <RosterImage :src="selectedPlayer.portrait_url" :name="selectedPlayer.nickname" class="mr-2 inline-flex size-8 align-middle" />
                             {{
                                 selectedPlayer.nickname
                             }}

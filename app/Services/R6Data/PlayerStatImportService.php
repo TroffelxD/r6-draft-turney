@@ -3,6 +3,7 @@
 namespace App\Services\R6Data;
 
 use App\Models\Event;
+use App\Models\ExternalIdentity;
 use App\Models\EventTeamPlayer;
 use App\Models\PlayerEventStat;
 
@@ -37,14 +38,13 @@ class PlayerStatImportService
                         );
                     }
                 )
-                ->whereHas(
-                    'player',
-                    function ($query) use ($nickname) {
-                        $query->whereRaw(
-                            'LOWER(nickname) = ?',
-                            [$nickname]
-                        );
-                    }
+                ->when(
+                    !empty($data['external_player_id']),
+                    fn ($query) => $query->whereIn('player_id', ExternalIdentity::query()
+                        ->select('entity_id')->where('source', $source)
+                        ->where('entity_type', 'player')->where('external_id', $data['external_player_id'])),
+                    fn ($query) => $query->whereHas('player', fn ($players) => $players
+                        ->whereRaw('LOWER(nickname) = ?', [$nickname]))
                 );
 
             /*

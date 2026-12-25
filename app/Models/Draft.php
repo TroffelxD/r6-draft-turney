@@ -31,6 +31,21 @@ class Draft extends Model
         );
     }
 
+    /** Some event rosters also list the coach as a stand-in. */
+    public function coachStandInIds(): array
+    {
+        $coach = $this->picks()->where('pick_type', 'coach')
+            ->with('eventTeamCoach.coach')->first()?->eventTeamCoach;
+        if (! $coach?->coach) {
+            return [];
+        }
+
+        return EventTeamPlayer::where('event_team_id', $coach->event_team_id)
+            ->whereHas('player', fn ($query) => $query->whereRaw(
+                'LOWER(nickname) = LOWER(?)', [$coach->coach->nickname]
+            ))->pluck('player_id')->all();
+    }
+
     public function offers(): HasMany
     {
         return $this->hasMany(

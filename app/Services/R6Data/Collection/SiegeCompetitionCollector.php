@@ -208,6 +208,8 @@ class SiegeCompetitionCollector
 
             $stats[] = [
                 'nickname' => $player,
+                'external_player_id' => preg_match('~/players/(\d+)~', $xpath->evaluate('string(.//a[contains(@href,"/players/")]/@href)', $row), $matches)
+                    ? 'sg-'.$matches[1] : null,
                 'matches' => 0,
                 'maps' => $this->int($cells[$offset + 3] ?? null),
                 'rounds' => 0,

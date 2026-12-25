@@ -215,11 +215,11 @@ class DraftPoolService
         return [
             'event_team_id' =>
                 $eventTeam->id,
+            'logo_url' => $eventTeam->logo_url,
 
             'team' =>
                 $eventTeam
-                    ->team
-                    ?->name,
+                    ->displayName(),
 
             'event' =>
                 $eventTeam

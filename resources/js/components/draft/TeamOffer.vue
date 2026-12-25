@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 import PlayerCard from './PlayerCard.vue';
 
 defineProps({
@@ -47,6 +48,7 @@ defineEmits([
                 <h2
                     class="mt-2 text-4xl font-black tracking-tight text-white"
                 >
+                    <RosterImage :src="offer.team.logo_url" :name="offer.team.name" logo class="mr-3 inline-flex size-12 align-middle" />
                     {{ offer.team.name }}
                 </h2>
 

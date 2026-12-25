@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 import {
     computed,
     nextTick,
@@ -190,6 +191,7 @@ onBeforeUnmount(() => {
                             <p
                                 class="text-xl font-black text-white"
                             >
+                                <RosterImage :src="team.logo_url" :name="team.team" logo class="mr-2 inline-flex size-8 align-middle" />
                                 {{ team.team }}
                             </p>
 

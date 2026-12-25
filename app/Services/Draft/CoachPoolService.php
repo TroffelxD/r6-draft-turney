@@ -91,11 +91,11 @@ class CoachPoolService
                 fn (EventTeam $team) => [
                     'event_team_id' =>
                         $team->id,
+                    'logo_url' => $team->logo_url,
 
                     'team' =>
                         $team
-                            ->team
-                            ?->name,
+                            ->displayName(),
 
                     'event' =>
                         $team
@@ -122,11 +122,11 @@ class CoachPoolService
         $result[] = [
             'event_team_id' =>
                 $winner->id,
+            'logo_url' => $winner->logo_url,
 
             'team' =>
                 $winner
-                    ->team
-                    ?->name,
+                    ->displayName(),
 
             'event' =>
                 $winner

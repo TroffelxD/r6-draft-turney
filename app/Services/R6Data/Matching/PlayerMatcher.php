@@ -26,6 +26,11 @@ class PlayerMatcher
         }
 
         $player = Player::query()
+            ->when($externalId !== null, fn ($query) => $query->whereNotIn(
+                'id',
+                ExternalIdentity::query()->select('entity_id')
+                    ->where('source', $source)->where('entity_type', 'player')
+            ))
             ->whereRaw(
                 'LOWER(nickname) = ?',
                 [Str::lower($nickname)]

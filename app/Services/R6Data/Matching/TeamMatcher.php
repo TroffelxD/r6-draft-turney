@@ -26,6 +26,11 @@ class TeamMatcher
         }
 
         $team = Team::query()
+            ->when($externalId !== null, fn ($query) => $query->whereNotIn(
+                'id',
+                ExternalIdentity::query()->select('entity_id')
+                    ->where('source', $source)->where('entity_type', 'team')
+            ))
             ->whereRaw(
                 'LOWER(name) = ?',
                 [Str::lower($name)]

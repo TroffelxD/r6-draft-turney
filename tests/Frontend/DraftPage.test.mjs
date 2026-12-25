@@ -20,17 +20,17 @@ function createPage(responses = []) {
             return { ok: true, json: async () => responses.shift() };
         },
     });
-    const script = descriptor.scriptSetup.content.replace(/^import .*;\r?$/gm, '');
+    const script = descriptor.scriptSetup.content.replace(/^import [\s\S]*?;\r?$/gm, '');
     vm.runInContext(`${script}\nglobalThis.page = {
         draft, draftId, offer, slots, selectedPlayer, selectedSlot, rolling,
-        pendingOffer, error, draftFinished, startOfferRoll, finishOfferRoll, pickPlayer,
+        pendingOffer, error, draftCompleted, startOfferRoll, finishOfferRoll, pickPlayer,
     };`, context);
     return { page: context.page, requests };
 }
 
 test('Vue script and template compile with the completion state bound', () => {
     const script = compileScript(descriptor, { id: 'draft-page' });
-    assert.ok(script.bindings.draftFinished);
+    assert.ok(script.bindings.draftCompleted);
     const template = compileTemplate({
         source: descriptor.template.content, filename: filename.pathname,
         id: 'draft-page', compilerOptions: { bindingMetadata: script.bindings },
@@ -40,9 +40,10 @@ test('Vue script and template compile with the completion state bound', () => {
 
 for (const animated of [false, true]) {
     test(`pick submits the displayed offer id (${animated ? 'animated' : 'immediate'})`, async () => {
-        const finishedDraft = { id: 7, status: 'players_complete' };
+        const coachDraft = { id: 7, status: 'active', phase: 'coach' };
         const { page, requests } = createPage([
-            { draft: finishedDraft }, { draft: finishedDraft, slots: [] },
+            { draft: coachDraft }, { draft: coachDraft, slots: [] },
+            { draft: coachDraft, offer: { id: 43 } },
         ]);
         page.draftId.value = 7;
         page.startOfferRoll({
@@ -64,8 +65,9 @@ for (const animated of [false, true]) {
         assert.deepEqual(JSON.parse(requests[0].options.body), {
             draft_offer_id: 42, event_team_player_id: 15, draft_slot_id: 2,
         });
+        assert.equal(requests[2].url, '/api/drafts/7/coach-offer');
         assert.equal(page.error.value, null);
-        assert.equal(page.draftFinished.value, true);
+        assert.equal(page.draftCompleted.value, false);
         assert.equal(page.offer.value, null);
     });
 }

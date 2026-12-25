@@ -36,6 +36,8 @@ class EventTeam extends Model
         'roster_verified',
         'stats_verified',
         'source_url',
+        'logo_url',
+        'historical_name',
     ];
 
     protected $casts = [
@@ -46,6 +48,11 @@ class EventTeam extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function displayName(): ?string
+    {
+        return $this->historical_name ?? $this->team?->name;
     }
 
     public function team(): BelongsTo

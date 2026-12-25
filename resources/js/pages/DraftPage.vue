@@ -535,9 +535,9 @@ function startOfferRoll(
     rollType.value =
         'players';
 
-    if (!data.offer) {
-        error.value =
-            'Server returned no player offer.';
+    if (!Number.isSafeInteger(data.offer?.id) || data.offer.id <= 0) {
+        activeOfferId.value = null;
+        error.value = 'Invalid draft offer.';
 
         offer.value =
             null;
@@ -2023,5 +2023,13 @@ function finishOfferRoll() {
                 />
             </section>
         </div>
+        <footer class="mx-auto max-w-[1600px] px-5 pb-6 text-center text-xs leading-5 text-zinc-400">
+            Data and images from
+            <a class="underline" href="https://siege.gg/competitions" target="_blank" rel="noopener noreferrer">SiegeGG</a>
+            and <a class="underline" href="https://www.ubisoft.com/en-us/esports/rainbow-six/siege/global-standings" target="_blank" rel="noopener noreferrer">Ubisoft R6 Esports</a>.
+            Profiles and coaching records also use
+            <a class="underline" href="https://liquipedia.net/rainbowsix/" target="_blank" rel="noopener noreferrer">Liquipedia</a>.
+            Portraits and profile roles may differ from the event season. Suggested slots and ratings are calculated for this draft.
+        </footer>
     </main>
 </template>

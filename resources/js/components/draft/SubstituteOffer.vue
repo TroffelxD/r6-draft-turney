@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 const props = defineProps({
     offer: {
         type: Object,
@@ -80,6 +81,7 @@ function ratingClass(rating) {
                 <h2
                     class="mt-2 text-4xl font-black tracking-tight"
                 >
+                    <RosterImage :src="offer.team.logo_url" :name="offer.team.name" logo class="mr-3 inline-flex size-12 align-middle" />
                     {{ offer.team.name }}
                 </h2>
 
@@ -149,6 +151,7 @@ function ratingClass(rating) {
                             <h3
                                 class="text-xl font-black"
                             >
+                                <RosterImage :src="player.portrait_url" :name="player.nickname" class="mb-3 flex h-28 w-full" />
                                 {{ player.nickname }}
                             </h3>
 

@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 const props = defineProps({
     offer: {
         type: Object,
@@ -49,6 +50,7 @@ function isSelected(coach) {
                 <h2
                     class="mt-2 text-4xl font-black tracking-tight"
                 >
+                    <RosterImage :src="offer.team.logo_url" :name="offer.team.name" logo class="mr-3 inline-flex size-12 align-middle" />
                     {{ offer.team.name }}
                 </h2>
 
@@ -112,6 +114,7 @@ function isSelected(coach) {
                             <h3
                                 class="text-2xl font-black"
                             >
+                                <RosterImage :src="coach.portrait_url" :name="coach.nickname" class="mr-2 inline-flex size-16 align-middle" />
                                 {{ coach.nickname }}
                             </h3>
 
@@ -127,6 +130,9 @@ function isSelected(coach) {
                             class="mt-2 text-sm capitalize text-zinc-500"
                         >
                             {{ coach.role ?? 'Coach' }}
+                            <span v-if="coach.active_from && coach.active_until" class="block text-xs normal-case text-zinc-400">
+                                {{ coach.active_from }} – {{ coach.active_until }}
+                            </span>
                         </p>
                     </div>
 

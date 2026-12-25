@@ -1,4 +1,5 @@
 <script setup>
+import RosterImage from './RosterImage.vue';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -65,6 +66,7 @@ function ratingClass(rating) {
         "
         @click="$emit('select', player)"
     >
+        <RosterImage :src="player.portrait_url" :name="player.nickname" class="mb-4 flex h-32 w-full" />
         <!-- SELECTED -->
         <div
             v-if="selected"
@@ -83,6 +85,13 @@ function ratingClass(rating) {
                 >
                     {{ player.nickname }}
                 </h3>
+                <p v-if="player.historical_role?.primary" class="mt-1 text-xs text-zinc-300">
+                    {{ player.role_source === 'profile' ? 'Profile' : 'Season' }} ·
+                    {{ [player.historical_role.primary, player.historical_role.secondary].filter(Boolean).join(' / ').toUpperCase() }}
+                </p>
+                <p v-if="player.draft_role" class="mt-1 text-xs text-zinc-400">
+                    Suggested slot · {{ player.draft_role.toUpperCase() }}
+                </p>
 
                 <div
                     class="mt-2 flex flex-wrap gap-2"

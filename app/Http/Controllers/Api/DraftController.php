@@ -93,8 +93,7 @@ class DraftController extends Controller
                         'team' => $pick
                             ->eventTeamPlayer
                             ?->eventTeam
-                            ?->team
-                            ?->name,
+                            ?->displayName(),
 
                         'event' => $pick
                             ->eventTeamPlayer
@@ -220,6 +219,7 @@ class DraftController extends Controller
                                     ?->player
                                     ?->id,
 
+                                'portrait_url' => $pick->eventTeamPlayer?->portrait_url,
                                 'nickname' => $pick
                                     ->eventTeamPlayer
                                     ?->player
@@ -228,14 +228,15 @@ class DraftController extends Controller
                                 'team' => $pick
                                     ->eventTeamPlayer
                                     ?->eventTeam
-                                    ?->team
-                                    ?->name,
+                                    ?->displayName(),
 
                                 'event' => $pick
                                     ->eventTeamPlayer
                                     ?->eventTeam
                                     ?->event
                                     ?->name,
+
+                                'overall_rating' => $pick->eventTeamPlayer?->overall_rating,
 
                                 'pick_number' => $pick
                                     ->pick_number,
@@ -378,8 +379,7 @@ class DraftController extends Controller
                 'team' => $pick
                     ->eventTeamPlayer
                     ?->eventTeam
-                    ?->team
-                    ?->name,
+                    ?->displayName(),
 
                 'event' => $pick
                     ->eventTeamPlayer
@@ -553,8 +553,7 @@ class DraftController extends Controller
                             $coachPick
                                 ->eventTeamCoach
                                 ?->eventTeam
-                                ?->team
-                                ?->name,
+                                ?->displayName(),
     
                         'event' =>
                             $coachPick
@@ -572,6 +571,7 @@ class DraftController extends Controller
                                 $pick
                                     ->event_team_player_id,
             
+                            'portrait_url' => $pick->eventTeamPlayer?->portrait_url,
                             'nickname' =>
                                 $pick
                                     ->eventTeamPlayer
@@ -582,8 +582,7 @@ class DraftController extends Controller
                                 $pick
                                     ->eventTeamPlayer
                                     ?->eventTeam
-                                    ?->team
-                                    ?->name,
+                                    ?->displayName(),
             
                             'overall_rating' =>
                                 $pick
@@ -618,13 +617,13 @@ class DraftController extends Controller
             'event_team_id' => $eventTeam->id,
 
             'team' => [
+                'logo_url' => $eventTeam->logo_url,
                 'id' => $eventTeam
                     ->team
                     ?->id,
 
                 'name' => $eventTeam
-                    ->team
-                    ?->name,
+                    ->displayName(),
             ],
 
             'event' => [
@@ -671,6 +670,7 @@ class DraftController extends Controller
                             ->player
                             ?->id,
 
+                        'portrait_url' => $player->portrait_url,
                         'nickname' => $player
                             ->player
                             ?->nickname,
@@ -694,6 +694,9 @@ class DraftController extends Controller
                                 ->igl_rating,
                         ],
 
+                        'draft_role' => $player->draft_role,
+                        'role_source' => $player->role_source,
+                        'role_source_url' => $player->role_source_url,
                         'historical_role' => [
                             'primary' => $player
                                 ->primary_role,
@@ -873,6 +876,7 @@ class DraftController extends Controller
                     $offer->event_team_id,
 
                 'team' => [
+                    'logo_url' => $offer->eventTeam->logo_url,
                     'id' =>
                         $offer
                             ->eventTeam
@@ -882,8 +886,7 @@ class DraftController extends Controller
                     'name' =>
                         $offer
                             ->eventTeam
-                            ->team
-                            ?->name,
+                            ->displayName(),
                 ],
 
                 'event' => [
@@ -925,6 +928,10 @@ class DraftController extends Controller
                                         ->coach
                                         ?->nickname,
 
+                                'portrait_url' => $coach->portrait_url,
+                                'source_url' => $coach->source_url,
+                                'active_from' => $coach->active_from,
+                                'active_until' => $coach->active_until,
                                 'role' =>
                                     $coach->role,
 
@@ -1031,8 +1038,7 @@ class DraftController extends Controller
                     $pick
                         ->eventTeamCoach
                         ?->eventTeam
-                        ?->team
-                        ?->name,
+                        ?->displayName(),
     
                 'event' =>
                     $pick
@@ -1090,6 +1096,7 @@ class DraftController extends Controller
                     $offer->event_team_id,
 
                 'team' => [
+                    'logo_url' => $offer->eventTeam->logo_url,
                     'id' =>
                         $offer
                             ->eventTeam
@@ -1099,8 +1106,7 @@ class DraftController extends Controller
                     'name' =>
                         $offer
                             ->eventTeam
-                            ->team
-                            ?->name,
+                            ->displayName(),
                 ],
 
                 'event' => [
@@ -1137,6 +1143,7 @@ class DraftController extends Controller
                                         ->player
                                         ?->id,
 
+                                'portrait_url' => $player->portrait_url,
                                 'nickname' =>
                                     $player
                                         ->player
@@ -1167,6 +1174,9 @@ class DraftController extends Controller
                                             ->igl_rating,
                                 ],
 
+                                'draft_role' => $player->draft_role,
+                                'role_source' => $player->role_source,
+                                'role_source_url' => $player->role_source_url,
                                 'historical_role' => [
                                     'primary' =>
                                         $player
@@ -1257,6 +1267,7 @@ class DraftController extends Controller
                 'Substitute drafted.',
 
             'substitute' => [
+                'portrait_url' => $pick->eventTeamPlayer?->portrait_url,
                 'nickname' =>
                     $pick
                         ->eventTeamPlayer
@@ -1267,8 +1278,7 @@ class DraftController extends Controller
                     $pick
                         ->eventTeamPlayer
                         ?->eventTeam
-                        ?->team
-                        ?->name,
+                        ?->displayName(),
 
                 'event' =>
                     $pick
