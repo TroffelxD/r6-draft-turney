@@ -32,6 +32,9 @@ class TournamentController extends Controller
         abort_unless($players->count() === 5 && $coach, 409, 'Incomplete lineup.');
 
         $events = EventTeam::with(['event:id,name,year', 'team:id,name', 'players.player:id,nickname'])
+            ->whereHas('event', fn ($query) => $query->whereIn('slug', [
+                'six-invitational-2025', 'six-invitational-2026',
+            ]))
             ->get()->groupBy('event_id')->filter(fn ($teams) => $teams->count() >= 5)
             ->map(fn ($teams) => [
                 'id' => $teams->first()->event_id,

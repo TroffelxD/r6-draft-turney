@@ -14,7 +14,7 @@ function shuffle(items) {
     return items;
 }
 
-export function start(event, team) {
+export function start(event, team, groupBo3 = false) {
     const teams = [team, ...event.teams.map(({roster, ...team}) => team)].map(t => ({
         ...t, wins: 0, losses: 0, diff: 0,
         strengths: Object.fromEntries(maps.map(m => [m, Math.round(+t.rating + (t.pool - 85) * .15 + Math.random() * 12 - 6)])),
@@ -29,7 +29,7 @@ export function start(event, team) {
             }
         }
     });
-    const state = { name: event.name, teams, groups, queue, history: [], playoff: false, winners: [], champion: null };
+    const state = { groupBo3, name: event.name, teams, groups, queue, history: [], playoff: false, winners: [], champion: null };
     advance(state);
     return state;
 }
@@ -67,14 +67,28 @@ export function simulateMap(chance) {
     return { left, right };
 }
 
+export function seriesSize(s) {
+    return s.playoff || s.groupBo3 ? 3 : 1;
+}
+
+export function vetoStep(s) {
+    const m = s.queue[0];
+    if (m.pool.length === seriesSize(s) && (!m.picks || m.pool[0] === m.picks[0])) return 'Locked';
+    return seriesSize(s) === 3 && m.bans.length === 1 && !m.picks ? 'Pick' : 'Ban';
+}
+
 export function veto(s, map) {
     const match = s.queue[0];
-    if (!match.pool.includes(map)) return;
+    const step = vetoStep(s);
+    if (step === 'Locked' || !match.pool.includes(map)) return;
     match.pool.splice(match.pool.indexOf(map), 1);
     const advantage = m => s.teams[match.a].strengths[m] - s.teams[match.b].strengths[m];
-    const reply = match.pool.reduce((best, m) => advantage(m) > advantage(best) ? m : best);
+    const priority = m => advantage(m) * (step === 'Pick' ? -1 : 1);
+    const reply = match.pool.reduce((best, m) => priority(m) > priority(best) ? m : best);
     match.pool.splice(match.pool.indexOf(reply), 1);
-    match.bans.push([map, reply]);
+    if (step === 'Pick') match.picks = [map, reply];
+    else match.bans.push([map, reply]);
+    if (match.picks && match.pool.length === 1) match.pool.unshift(...match.picks);
 }
 
 function play(s, liveScores) {
@@ -82,13 +96,13 @@ function play(s, liveScores) {
     const a = s.teams[match.a], b = s.teams[match.b];
     match.scores = [];
     let left = 0, right = 0;
-    for (const map of liveScores ? [] : shuffle(match.pool)) {
+    for (const map of liveScores ? [] : match.pool) {
         const chance = 1 / (1 + Math.exp((b.strengths[map] - a.strengths[map]) / 34));
         const score = simulateMap(chance);
         match.scores.push({ map, ...score });
         if (score.left > score.right) left++;
         else right++;
-        if (!s.playoff || Math.max(left, right) === 2) break;
+        if (seriesSize(s) === 1 || Math.max(left, right) === 2) break;
     }
     if (liveScores) {
         match.scores = liveScores;
@@ -101,7 +115,7 @@ function play(s, liveScores) {
     else {
         s.teams[match.winner].wins++;
         s.teams[left > right ? match.b : match.a].losses++;
-        const diff = match.scores[0].left - match.scores[0].right;
+        const diff = match.scores.reduce((sum, score) => sum + score.left - score.right, 0);
         a.diff += diff;
         b.diff -= diff;
     }
@@ -111,7 +125,7 @@ function play(s, liveScores) {
 export function advance(s, liveScores) {
     if (s.champion !== null) return;
     if (s.queue[0]?.pool) {
-        if (s.queue[0].pool.length > (s.playoff ? 3 : 1)) return;
+        if (vetoStep(s) !== 'Locked') return;
         play(s, liveScores);
     }
     while (true) {
@@ -121,8 +135,9 @@ export function advance(s, liveScores) {
         match.pool = [...maps];
         match.bans = [];
         if (match.a === 0) return;
-        while (match.pool.length > (s.playoff ? 3 : 1)) {
-            const edge = m => s.teams[match.a].strengths[m] - s.teams[match.b].strengths[m];
+        while (vetoStep(s) !== 'Locked') {
+            const edge = m => (vetoStep(s) === 'Pick' ? -1 : 1) *
+                (s.teams[match.a].strengths[m] - s.teams[match.b].strengths[m]);
             veto(s, match.pool.reduce((worst, m) => edge(m) < edge(worst) ? m : worst));
         }
         play(s);

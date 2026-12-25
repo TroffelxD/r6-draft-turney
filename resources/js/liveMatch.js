@@ -1,6 +1,14 @@
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const active = side => side.filter(p => p.alive);
 
+export function beginLive(run, data) {
+    const match = run.queue[0];
+    const rival = run.teams[match.b];
+    const event = data.events.find(e => e.name === run.name);
+    const roster = event?.teams.find(t => t.name === rival.name)?.roster ?? rival.roster;
+    match.live = createLive(match.pool, data.players, { ...rival, roster }, run.teams[0].strengths);
+}
+
 export function createLive(pool, players, opponent, strengths) {
     const sides = [players, opponent.roster || []].map(roster =>
         Array.from({ length: 5 }, (_, i) => ({

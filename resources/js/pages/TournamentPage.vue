@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import LiveMatch from './LiveMatch.vue';
-import { createLive } from '../liveMatch';
-import { advance, lineup, standings, start, veto } from '../tournament';
+import { beginLive } from '../liveMatch';
+import { advance, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
 
 const props = defineProps({ draftId: String });
 const data = ref(null);
@@ -13,15 +13,24 @@ const warning = ref('');
 const key = 'r6:tournament:v1:' + props.draftId;
 const match = computed(() => run.value?.queue[0]);
 const opponent = computed(() => run.value?.teams[match.value?.b]);
-const ready = computed(() => match.value?.pool.length === (run.value?.playoff ? 3 : 1));
+const choice = ref(null);
+const step = computed(() => vetoStep(run.value));
+const ready = computed(() => step.value === 'Locked');
+function status(map) {
+    const m = match.value;
+    const ban = m.bans.find(pair => pair.includes(map));
+    if (ban) return ban[0] === map ? 'Your ban' : 'Rival ban';
+    if (m.picks?.includes(map)) return m.picks[0] === map ? 'Your pick' : 'Rival pick';
+    if (ready.value) return 'Decider';
+    return '';
+}
+function confirmChoice() {
+    veto(run.value, choice.value);
+    choice.value = null;
+}
 const results = computed(() => run.value.history.filter(m => m.a === 0));
 const previous = computed(() => results.value.at(-1));
 
-function begin() {
-    const event = data.value.events.find(e => e.name === run.value.name);
-    const rival = event?.teams.find(t => t.name === opponent.value.name) ?? opponent.value;
-    match.value.live = createLive(match.value.pool, data.value.players, rival, run.value.teams[0].strengths);
-}
 async function load() {
     try {
         const response = await fetch('/api/drafts/' + encodeURIComponent(props.draftId) + '/tournament', {
@@ -35,7 +44,8 @@ async function load() {
         return;
     }
     try {
-        run.value = JSON.parse(localStorage.getItem(key));
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved && data.value.events.some(e => e.name === saved.name)) run.value = saved;
     } catch {
         warning.value = 'Saved tournament unavailable.';
     }
@@ -49,6 +59,7 @@ watch(run, value => {
     }
 }, { deep: true });
 function reset() {
+    choice.value = null;
     if (run.value.champion !== null || window.confirm('Leave this tournament and clear its results?')) run.value = null;
 }
 load();
@@ -65,8 +76,8 @@ load();
             <p v-if="error" role="alert">{{ error }}</p>
             <p v-else-if="!data">Loading lineup…</p>
             <section v-else-if="!run" class="mx-auto max-w-2xl py-8">
-                <h1 class="text-4xl font-black">Choose your tournament</h1>
-                <p class="my-5 text-zinc-400">Join the historical field as an extra team. Each group plays a BO1 round robin. The top two advance to single-elimination BO3 playoffs.</p>
+                <h1 class="text-4xl font-black">Six Invitational</h1>
+                <p class="my-5 text-zinc-400">Join the historical field as an extra team. Each group plays a BO3 round robin. The top two advance to single-elimination BO3 playoffs.</p>
                 <select v-model="selected" aria-label="Tournament" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4">
                     <option v-for="(event,i) in data.events" :key="event.id" :value="i">{{ event.year }} · {{ event.name }} ({{ event.teams.length }} opponents)</option>
                 </select>
@@ -77,7 +88,7 @@ load();
                     </div>
                     <p class="pt-3">Coach · {{ data.coach.name }}</p>
                 </div>
-                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="run = start(data.events[selected], lineup(data))">Start tournament →</button>
+                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="run = start(data.events[selected], lineup(data), true)">Start tournament →</button>
             </section>
             <template v-else>
                 <h1 class="mb-6 text-3xl font-black">{{ run.name }}</h1>
@@ -88,21 +99,36 @@ load();
                     </p>
                     <LiveMatch v-if="match?.live" :game="match.live" :opponent="opponent.name" @finish="advance(run, match.live.scores)" />
                     <template v-else-if="match">
-                        <p class="text-xs font-bold uppercase tracking-widest text-emerald-400">{{ match.stage }} · {{ run.playoff ? 'BO3' : 'BO1' }}</p>
+                        <p class="text-xs font-bold uppercase tracking-widest text-emerald-400">{{ match.stage }} · {{ 'BO' + seriesSize(run) }}</p>
                         <h2 class="my-4 flex flex-wrap items-center gap-3 text-2xl font-black">
                             Your draft <span class="text-zinc-500">vs</span>
                             <img v-if="opponent.logo" :src="opponent.logo" alt="" class="size-10 object-contain" @error="$event.target.hidden = true">
                             {{ opponent.name }}
                         </h2>
-                        <p class="text-zinc-400">{{ ready ? 'Map pool locked' : 'Ban a map. Your opponent will ban one in return.' }} · Simulated strength (you / opponent)</p>
-                        <div class="my-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                            <button v-for="map in match.pool" :key="map" :disabled="ready" class="rounded-xl border border-zinc-700 bg-zinc-900 p-4 text-left enabled:hover:border-red-400" @click="veto(run,map)">
-                                <strong>{{ map }}</strong>
-                                <div class="mt-2 text-sm tabular-nums"><span class="text-emerald-400">{{ run.teams[0].strengths[map] }}</span> / {{ opponent.strengths[map] }}</div>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <strong class="text-xl">{{ ready ? 'Map order locked' : step + ' a map' }}</strong>
+                            <span class="text-sm text-zinc-400">{{ ready ? 'Ready to play' : 'Your turn · Opponent responds automatically' }}</span>
+                        </div>
+                        <p v-if="!ready" class="mt-2 text-sm text-zinc-400">Simulated strength · You / Opponent</p>
+                        <div v-if="!ready" class="my-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            <button v-for="map in maps" :key="map" :disabled="!!status(map)" :aria-pressed="choice === map"
+                                class="rounded-xl border bg-zinc-900 p-4 text-left enabled:hover:border-white"
+                                :class="choice === map ? 'border-white ring-1 ring-white' : 'border-zinc-700'"
+                                @click="choice = map">
+                                <strong :class="{'line-through text-zinc-500':status(map).includes('ban')}">{{ map }}</strong>
+                                <div v-if="status(map)" class="mt-2 text-xs font-bold uppercase" :class="status(map).includes('ban') ? 'text-red-300' : 'text-emerald-300'">{{ status(map) }}</div>
+                                <div v-else class="mt-2 text-sm tabular-nums"><span class="text-emerald-400">{{ run.teams[0].strengths[map] }}</span> / {{ opponent.strengths[map] }}</div>
                             </button>
                         </div>
-                        <p v-for="(pair,i) in match.bans" :key="i" class="text-sm text-zinc-400">You banned {{ pair[0] }} · Opponent banned {{ pair[1] }}</p>
-                        <button v-if="ready" class="mt-5 rounded-xl bg-emerald-400 px-6 py-3 font-black text-black" @click="begin">Start live match →</button>
+                        <button v-if="!ready" :disabled="!choice" class="w-full rounded-xl py-3 font-black text-black disabled:opacity-40"
+                            :class="step === 'Pick' ? 'bg-emerald-400' : 'bg-red-300'" @click="confirmChoice">{{ step }} {{ choice || 'map' }}</button>
+                        <div v-else>
+                            <div v-for="(map,i) in match.pool" :key="map" class="mt-3 flex items-center justify-between rounded-xl bg-zinc-900 p-4">
+                                <strong>{{ i+1 }} · {{ map }}</strong>
+                                <span class="text-sm text-emerald-300">{{ match.picks ? status(map) : 'Map ' + (i+1) }}</span>
+                            </div>
+                            <button class="mt-5 w-full rounded-xl bg-emerald-400 px-6 py-3 font-black text-black" @click="beginLive(run,data)">Start live match →</button>
+                        </div>
                     </template>
                     <template v-else>
                         <h2 class="text-3xl font-black text-emerald-400">{{ run.champion === 0 ? 'You won the tournament!' : 'Champion · ' + run.teams[run.champion].name }}</h2>

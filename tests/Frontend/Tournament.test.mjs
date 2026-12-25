@@ -1,7 +1,27 @@
-import { createLive, tick, nextRound } from '../../resources/js/liveMatch.js';
+import { vetoStep } from '../../resources/js/tournament.js';
+import { beginLive, createLive, tick, nextRound } from '../../resources/js/liveMatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, start, veto, simulateMap } from '../../resources/js/tournament.js';
+
+test('SI veto preserves picks, joins roster with simulated strengths and starts the clock', () => {
+    const team = { name:'Rival', rating:85, pool:85, roster:[{name:'Opponent'}] };
+    const event = { name:'Six Invitational', teams:Array(20).fill(team) };
+    const s = start(event,team,true);
+    const m = s.queue[0];
+    for (const step of ['Ban','Pick','Ban','Ban']) {
+        assert.equal(vetoStep(s),step);
+        veto(s,m.pool[0]);
+    }
+    assert.equal(vetoStep(s),'Locked');
+    assert.deepEqual(m.pool.slice(0,2),m.picks);
+    assert.equal(new Set([...m.bans.flat(),...m.pool]).size,9);
+    beginLive(s,{events:[event], players:[]});
+    assert.equal(m.live.sides[1][0].name,'Opponent');
+    assert.ok(m.live.maps.every(map => Number.isFinite(map.edge)));
+    tick(m.live);
+    assert.equal(m.live.time,179);
+});
 
 function live(pool = ['Bank']) {
     const strengths = Object.fromEntries(pool.map(m => [m, 85]));
@@ -68,7 +88,7 @@ test('each field finishes with one champion after reloads and vetoes', () => {
             assert.ok(++steps < 50);
             const m = s.queue[0];
             assert.equal(m.a,0);
-            while(m.pool.length > (s.playoff ? 3 : 1)) veto(s,m.pool[0]);
+            while(vetoStep(s) !== 'Locked') veto(s,m.pool[0]);
             s = JSON.parse(JSON.stringify(s));
             advance(s);
         }
