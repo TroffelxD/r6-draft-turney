@@ -20,6 +20,10 @@ const draft = ref(null);
 
 const draftId = ref(null);
 
+function openTournament() {
+    window.location.assign('/draft?tournament=' + draftId.value);
+}
+
 const slots = ref([]);
 
 const difficulty = ref(
@@ -1849,6 +1853,7 @@ function finishOfferRoll() {
 
                         <button
                             type="button"
+                            @click="openTournament"
                             class="mt-8 rounded-xl bg-white px-6 py-3.5 font-black text-black transition hover:bg-zinc-200"
                         >
                             Continue to

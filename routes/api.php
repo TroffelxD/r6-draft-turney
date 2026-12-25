@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\DraftController;
+use App\Http\Controllers\Api\TournamentController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/drafts/{draft}/tournament', TournamentController::class);
 
 Route::prefix('drafts')->group(function () {
     Route::post(
