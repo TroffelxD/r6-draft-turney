@@ -1,4 +1,4 @@
-import { vetoStep } from '../../resources/js/tournament.js';
+import { playoffRounds, effectiveRating, lineup, refreshStrengths, vetoStep } from '../../resources/js/tournament.js';
 import { beginLive, createLive, tick, nextRound } from '../../resources/js/liveMatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,6 +21,81 @@ test('SI veto preserves picks, joins roster with simulated strengths and starts 
     assert.ok(m.live.maps.every(map => Number.isFinite(map.edge)));
     tick(m.live);
     assert.equal(m.live.time,179);
+});
+
+test('position counts for 80% in both lineups, live duels and resumed saves', () => {
+    const players = Array.from({length:5}, (_,i) => ({name:String(i), rating:95, fit:80, team:i}));
+    const roster = players.map(p => ({...p,fit:90}));
+    const event = {name:'SI',teams:Array(6).fill({name:'Other',pool:85,rating:72,roster})};
+    const data = {players, coach:{rating:85}, events:[event]};
+    const run = start(event,lineup(data),true);
+    assert.equal(effectiveRating(players[0]),83);
+    assert.equal(run.teams[0].rating,83);
+    assert.equal(run.teams[1].rating,91);
+    while(vetoStep(run)!=='Locked') veto(run,run.queue[0].pool[0]);
+    beginLive(run,data);
+    const game = run.queue[0].live;
+    assert.deepEqual(game.sides.map(side=>side[0].rating),[83,91]);
+    tick(game);
+    const edge = game.maps[0].edge;
+    players.forEach(p=>p.fit=85);
+    refreshStrengths(run,data);
+    refreshStrengths(run,data);
+    assert.equal(game.time,179);
+    assert.equal(game.sides[0][0].rating,87);
+    assert.equal(game.maps[0].edge,edge+4);
+});
+
+test('bracket combines completed games, live scores and pending qualification', () => {
+    const s = { groups: [[],[],[],[]], history: [], queue: [] };
+    assert.equal(playoffRounds(s)[0].games[0].rows[1].placeholder,'Group B · 2nd');
+    s.history.push({stage:'Quarterfinal',a:1,b:2,winner:2,scores:[{left:4,right:7},{left:5,right:7}]});
+    s.queue.push({stage:'Quarterfinal',a:0,b:3,live:{scores:[{left:7,right:3}],index:1,maps:[{}, {map:'Bank'}],left:2,right:3}});
+    const [quarters,semis,final] = playoffRounds(s);
+    assert.deepEqual(quarters.games[0].rows.map(r=>r.score),[0,2]);
+    assert.equal(quarters.games[1].detail,'Bank · 2–3');
+    assert.equal(semis.games[0].rows[0].id,2);
+    assert.equal(semis.games[0].rows[1].placeholder,'Winner QF2');
+    assert.equal(final.games[0].rows[0].placeholder,'Winner SF1');
+});
+
+import { groupsByYear, groupTable, bracket } from '../../resources/js/sixInvitational.js';
+
+test('SI: all 40 replacement slots, playdays, lower bracket and BO5', () => {
+    for (const [year,groups] of Object.entries(groupsByYear)) {
+        const teams = groups.flat().map(name=>({name,pool:85,rating:85}));
+        for (const replaced of groups.flat()) {
+            const s = start({year,teams}, {name:'Draft',pool:85,rating:85},true,replaced);
+            while(s.champion===null) {
+                const m=s.queue[0];
+                for(let n=0;vetoStep(s)!=='Locked';n++) {
+                    assert.ok(n<5);
+                    veto(s,m.pool[0]);
+                }
+                advance(s);
+            }
+            assert.equal(s.history.length,66);
+            assert.equal(s.teams.length,20);
+            for (const group of s.groups) {
+                const rows=groupTable(s,group);
+                assert.equal(rows.reduce((n,r)=>n+r.pts,0),40);
+                assert.ok(rows.every(r=>r.w+r.l===4));
+                assert.equal(groupTable(s,group,1).reduce((n,r)=>n+r.pts,0),8);
+            }
+            const final=s.history.at(-1);
+            assert.equal(final.stage,'Grand final');
+            assert.equal(final.pool.length,5);
+            assert.equal(final.scores.filter(r=>(r.left>r.right)===(final.winner===final.a)).length,3);
+            for (const {games} of bracket(s)) for(const game of games) {
+                assert.ok(game.rows.every(r=>Number.isInteger(r.id)));
+                assert.notEqual(game.m.a,game.m.b);
+                if (game.code.startsWith('L')) {
+                    const loser=game.m.winner===game.m.a?game.m.b:game.m.a;
+                    assert.ok(!s.history.slice(s.history.indexOf(game.m)+1).some(m=>m.a===loser||m.b===loser));
+                }
+            }
+        }
+    }
 });
 
 function live(pool = ['Bank']) {

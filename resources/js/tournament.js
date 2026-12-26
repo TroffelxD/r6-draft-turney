@@ -1,8 +1,52 @@
+import { schedule, nextStage } from './sixInvitational.js';
+
 export const maps = ['Bank', 'Border', 'Chalet', 'Clubhouse', 'Consulate', 'Kafe', 'Lair', 'Nighthaven Labs', 'Skyscraper'];
+
+export function effectiveRating(player) {
+    const overall = player?.rating ?? 85;
+    return (overall + 4 * (player?.fit ?? overall)) / 5;
+}
+
+function teamBase(players) {
+    return players.reduce((sum, p) => sum + effectiveRating(p), 0) / players.length;
+}
+
+function opponentTeam({ roster, ...team }) {
+    if (roster?.length === 5) team.rating = Math.round(teamBase(roster));
+    return team;
+}
+
+// Preserve the draw, map variation, results and clock in existing saves.
+export function refreshStrengths(run, data) {
+    const event = data.events.find(e => e.name === run.name);
+    if (!event) return;
+    const teams = [lineup(data), ...event.teams.map(opponentTeam)];
+    run.teams.forEach((team, i) => {
+        const updated = i === 0 ? teams[0] : teams.slice(1).find(t => t.name === team.name);
+        if (!updated) return;
+        const change = updated.rating - team.rating;
+        team.rating = updated.rating;
+        for (const map in team.strengths) team.strengths[map] += change;
+    });
+    const match = run.queue[0];
+    if (!match?.live) return;
+    const rival = run.teams[match.b];
+    const roster = event.teams.find(t => t.name === rival.name)?.roster ?? [];
+    match.live.sides.forEach((side, i) => {
+        const source = i ? roster : data.players;
+        side.forEach(p => {
+            const player = source.find(candidate => candidate.name === p.name);
+            if (player) p.rating = effectiveRating(player);
+        });
+    });
+    for (const item of match.live.maps) {
+        item.edge = run.teams[0].strengths[item.map] - rival.strengths[item.map];
+    }
+}
 
 export function lineup({ players, coach }) {
     const chemistry = players.length - new Set(players.map(p => p.team)).size;
-    const base = players.reduce((sum, p) => sum + p.rating * .7 + p.fit * .3, 0) / players.length;
+    const base = teamBase(players);
     return { name: 'Your draft', rating: Math.round(base + chemistry * .6 + (coach.rating - 85) * .15), pool: coach.rating };
 }
 
@@ -14,11 +58,17 @@ function shuffle(items) {
     return items;
 }
 
-export function start(event, team, groupBo3 = false) {
-    const teams = [team, ...event.teams.map(({roster, ...team}) => team)].map(t => ({
+export function start(event, team, groupBo3 = false, replaced = null) {
+    const teams = [team, ...event.teams.filter(t => t.name !== replaced).map(opponentTeam)].map(t => ({
         ...t, wins: 0, losses: 0, diff: 0,
         strengths: Object.fromEntries(maps.map(m => [m, Math.round(+t.rating + (t.pool - 85) * .15 + Math.random() * 12 - 6)])),
     }));
+    if (replaced) {
+        const run = { si:true, replaced, name:event.name, teams, groupBo3:true,
+            ...schedule(event.year,teams,replaced), history:[], playoff:false, winners:[], champion:null };
+        advance(run);
+        return run;
+    }
     const groups = Array.from({ length: teams.length >= 12 ? 4 : 2 }, () => []);
     shuffle(teams.map((_, i) => i)).forEach((id, i) => groups[i % groups.length].push(id));
     const queue = [];
@@ -39,7 +89,41 @@ export function standings(state, group) {
         state.teams[b].diff - state.teams[a].diff || group.indexOf(a) - group.indexOf(b));
 }
 
+export function playoffRounds(s) {
+    const stages = ['Quarterfinal', 'Semifinal', 'Grand final'].slice(s.groups.length === 4 ? 0 : 1);
+    const matches = [...s.history, ...s.queue];
+    const rounds = [];
+    for (const [level, stage] of stages.entries()) {
+        const actual = matches.filter(m => m.stage === stage);
+        const previous = rounds.at(-1)?.games;
+        const games = Array.from({length: s.groups.length / 2 ** level}, (_, i) => {
+            const match = actual[i];
+            const scores = match?.scores ?? match?.live?.scores ?? [];
+            const wins = scores.filter(m => m.left > m.right).length;
+            const live = match?.live;
+            const current = match && match === s.queue[0];
+            const label = match?.winner != null ? 'Final' : live?.finished ? 'Complete' :
+                live ? 'Live' : current ? 'Up next' : 'Pending';
+            const rows = [0, 1].map(side => {
+                const feeder = previous?.[2 * i + side];
+                const id = match ? (side ? match.b : match.a) : feeder?.winner;
+                const placeholder = feeder ? 'Winner ' + feeder.code :
+                    'Group ' + 'ABCD'[side ? i ^ 1 : i] + (side ? ' · 2nd' : ' · 1st');
+                return { id, placeholder, score: scores.length || live ? (side ? scores.length - wins : wins) : '–' };
+            });
+            return {
+                code: ({Quarterfinal:'QF', Semifinal:'SF', 'Grand final':'GF'})[stage] + (i+1),
+                rows, label, current, winner: match?.winner,
+                detail: live && !live.finished ? live.maps[live.index].map + ' · ' + live.left + '–' + live.right : '',
+            };
+        });
+        rounds.push({stage, games});
+    }
+    return rounds;
+}
+
 function nextRound(s) {
+    if (s.si) return nextStage(s);
     let seeds = s.winners;
     if (!s.playoff) {
         const ranked = s.groups.map(g => standings(s, g));
@@ -68,12 +152,14 @@ export function simulateMap(chance) {
 }
 
 export function seriesSize(s) {
+    if (s.si && s.queue[0]?.stage === 'Grand final') return 5;
     return s.playoff || s.groupBo3 ? 3 : 1;
 }
 
 export function vetoStep(s) {
     const m = s.queue[0];
     if (m.pool.length === seriesSize(s) && (!m.picks || m.pool[0] === m.picks[0])) return 'Locked';
+    if (seriesSize(s) === 5) return m.bans.length === 1 && (m.picks?.length ?? 0) < 4 ? 'Pick' : 'Ban';
     return seriesSize(s) === 3 && m.bans.length === 1 && !m.picks ? 'Pick' : 'Ban';
 }
 
@@ -86,12 +172,13 @@ export function veto(s, map) {
     const priority = m => advantage(m) * (step === 'Pick' ? -1 : 1);
     const reply = match.pool.reduce((best, m) => priority(m) > priority(best) ? m : best);
     match.pool.splice(match.pool.indexOf(reply), 1);
-    if (step === 'Pick') match.picks = [map, reply];
+    if (step === 'Pick') match.picks = [...(match.picks ?? []),map, reply];
     else match.bans.push([map, reply]);
     if (match.picks && match.pool.length === 1) match.pool.unshift(...match.picks);
 }
 
 function play(s, liveScores) {
+    const target = Math.ceil(seriesSize(s) / 2);
     const match = s.queue.shift();
     const a = s.teams[match.a], b = s.teams[match.b];
     match.scores = [];
@@ -102,7 +189,7 @@ function play(s, liveScores) {
         match.scores.push({ map, ...score });
         if (score.left > score.right) left++;
         else right++;
-        if (seriesSize(s) === 1 || Math.max(left, right) === 2) break;
+        if (Math.max(left, right) === target) break;
     }
     if (liveScores) {
         match.scores = liveScores;

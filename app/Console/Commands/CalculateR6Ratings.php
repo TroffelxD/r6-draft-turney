@@ -81,6 +81,8 @@ class CalculateR6Ratings extends Command
                     continue;
                 }
 
+                $eventPlayer->overall_rating = (int) $rating;
+
                 $roleRatings = $roleCalculator
                     ->calculate(
                         $eventPlayer
@@ -93,9 +95,6 @@ class CalculateR6Ratings extends Command
                  * sondern setzen die Attribute direkt auf
                  * dem Model und speichern anschließend mit save().
                  */
-                $eventPlayer->overall_rating =
-                    (int) $rating;
-
                 $eventPlayer->entry_rating =
                     isset(
                         $roleRatings[

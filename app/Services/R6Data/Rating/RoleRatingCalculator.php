@@ -20,12 +20,37 @@ class RoleRatingCalculator
             ];
         }
 
-        return [
+        $scores = [
             'entry_rating' => $this->entryRating($eventPlayer),
             'flex_rating' => $this->flexRating($eventPlayer),
             'support_rating' => $this->supportRating($eventPlayer),
             'igl_rating' => $this->iglRating($eventPlayer),
         ];
+
+        $overall = $eventPlayer->overall_rating;
+        if ($overall === null) {
+            return $scores;
+        }
+
+        // Treat draft suggestions as estimates only. Never change historical role metadata.
+        $main = $eventPlayer->primary_role ?? $eventPlayer->draft_role;
+        $best = max($scores);
+        $mainKey = $main.'_rating';
+        if (! isset($scores[$mainKey])) {
+            $mainKey = array_search($best, $scores, true);
+        }
+        foreach ($scores as $key => $score) {
+            $gap = $best - $score;
+            $offset = match (true) {
+                $key === $mainKey => max(-1, min(3, 2 - (int) round($gap / 2) + (int) round(($score - 86) / 6))),
+                $key === $eventPlayer->secondary_role.'_rating' => -min(5, 2 + (int) round($gap / 3)),
+                $gap <= 6 => -min(10, 6 + (int) round($gap * 2 / 3)),
+                default => -min(20, 11 + $gap - 7),
+            };
+            $scores[$key] = min(100, $overall + $offset);
+        }
+
+        return $scores;
     }
 
     private function entryRating(

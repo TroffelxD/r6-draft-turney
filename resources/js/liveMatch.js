@@ -1,3 +1,5 @@
+import { effectiveRating } from './tournament.js';
+
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const active = side => side.filter(p => p.alive);
 
@@ -13,7 +15,7 @@ export function createLive(pool, players, opponent, strengths) {
     const sides = [players, opponent.roster || []].map(roster =>
         Array.from({ length: 5 }, (_, i) => ({
             name: roster[i]?.name ?? 'Stand-in',
-            rating: roster[i]?.rating ?? 85,
+            rating: effectiveRating(roster[i]),
             role: roster[i]?.role,
             kills: 0, deaths: 0,
         })));

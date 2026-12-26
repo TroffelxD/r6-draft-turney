@@ -1,12 +1,30 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import SiBoard from './SiBoard.vue';
+import { groupsByYear } from '../sixInvitational';
+import PlayoffBracket from './PlayoffBracket.vue';
 import LiveMatch from './LiveMatch.vue';
 import { beginLive } from '../liveMatch';
-import { advance, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
+import { refreshStrengths, advance, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
 
 const props = defineProps({ draftId: String });
 const data = ref(null);
 const selected = ref(0);
+const place = ref(0);
+const field = computed(() => groupsByYear[data.value.events[selected.value].year]);
+const dialog = ref(null);
+const inspected = ref(null);
+function inspect(id) {
+    inspected.value = id === 0 ? null : edition.value.teams.find(t=>t.name===run.value.teams[id].name);
+    dialog.value.showModal();
+}
+const edition = computed(() => data.value.events.find(e => e.name === run.value.name));
+function origin(person) {
+    const source = person.origin;
+    if (!source) return '';
+    const year = source.event.includes(String(source.year)) ? '' : ' · ' + source.year;
+    return source.team + ' · ' + source.event + year;
+}
 const run = ref(null);
 const error = ref('');
 const warning = ref('');
@@ -20,7 +38,7 @@ function status(map) {
     const m = match.value;
     const ban = m.bans.find(pair => pair.includes(map));
     if (ban) return ban[0] === map ? 'Your ban' : 'Rival ban';
-    if (m.picks?.includes(map)) return m.picks[0] === map ? 'Your pick' : 'Rival pick';
+    if (m.picks?.includes(map)) return m.picks.indexOf(map) % 2 === 0 ? 'Your pick' : 'Rival pick';
     if (ready.value) return 'Decider';
     return '';
 }
@@ -45,7 +63,10 @@ async function load() {
     }
     try {
         const saved = JSON.parse(localStorage.getItem(key));
-        if (saved && data.value.events.some(e => e.name === saved.name)) run.value = saved;
+        if (saved && data.value.events.some(e => e.name === saved.name)) {
+            refreshStrengths(saved, data.value);
+            run.value = saved;
+        }
     } catch {
         warning.value = 'Saved tournament unavailable.';
     }
@@ -77,21 +98,50 @@ load();
             <p v-else-if="!data">Loading lineup…</p>
             <section v-else-if="!run" class="mx-auto max-w-2xl py-8">
                 <h1 class="text-4xl font-black">Six Invitational</h1>
-                <p class="my-5 text-zinc-400">Join the historical field as an extra team. Each group plays a BO3 round robin. The top two advance to single-elimination BO3 playoffs.</p>
+                <p class="my-5 text-zinc-400">Take one of 20 starting spots. Four teams per group qualify for playoffs. BO3 matches · BO5 grand final.</p>
                 <select v-model="selected" aria-label="Tournament" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4">
-                    <option v-for="(event,i) in data.events" :key="event.id" :value="i">{{ event.year }} · {{ event.name }} ({{ event.teams.length }} opponents)</option>
+                    <option v-for="(event,i) in data.events" :key="event.id" :value="i">{{ event.year }} · {{ event.name }} ({{ event.teams.length - 1 }} opponents)</option>
                 </select>
+                <label class="mt-4 block text-sm text-zinc-300">Replace a team
+                    <select v-model="place" class="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4">
+                        <option v-for="(team,i) in field.flat()" :key="team" :value="i">Group {{ 'ABCD'[Math.floor(i/5)] }} · {{ team }}</option>
+                    </select>
+                </label>
                 <div class="my-6 rounded-2xl bg-zinc-900 p-6">
                     <h2 class="mb-4 font-bold text-emerald-400">Your draft · {{ lineup(data).rating }} OVR</h2>
+                    <p class="mb-3 text-xs text-zinc-400">Player strength · 80% position + 20% OVR</p>
                     <div v-for="p in data.players" :key="p.name" class="flex justify-between border-t border-zinc-800 py-3">
-                        <span>{{ p.name }}</span><span class="uppercase text-zinc-400">{{ p.role }} · {{ p.fit }}</span>
+                        <span>{{ p.name }}<small class="block text-zinc-400">{{ origin(p) }}</small></span><span class="uppercase text-zinc-400">{{ p.role }} · {{ p.fit ?? p.rating }} / {{ p.rating }} OVR</span>
                     </div>
-                    <p class="pt-3">Coach · {{ data.coach.name }}</p>
+                    <p class="pt-3">Coach · {{ data.coach.name }}<small class="block text-zinc-400">{{ origin(data.coach) }}</small></p>
                 </div>
-                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="run = start(data.events[selected], lineup(data), true)">Start tournament →</button>
+                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="run = start(data.events[selected], lineup(data), true, field.flat()[place])">Start tournament →</button>
             </section>
             <template v-else>
-                <h1 class="mb-6 text-3xl font-black">{{ run.name }}</h1>
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h1 class="text-3xl font-black">{{ run.name }}</h1>
+                    <a href="#playoffs" class="rounded-lg border border-emerald-500/40 px-4 py-2 text-sm font-bold text-emerald-300">Playoff bracket ↓</a>
+                </div>
+                <p v-if="!run.si" class="mb-4 text-amber-300">Legacy format · <button class="underline" @click="reset">Start a new SI tournament</button></p>
+                <p v-else class="mb-4 text-sm text-zinc-400">Your draft replaces {{ run.replaced }} · {{ run.name }}</p>
+                <button v-if="match" class="mb-4 text-sm font-bold text-emerald-300 hover:underline" @click="inspect(match.b)">Opponent roster · {{ opponent.name }} · {{ edition.name }} ↗</button>
+                <dialog ref="dialog" class="fixed inset-0 m-auto w-full max-w-lg rounded-2xl bg-zinc-900 p-6 text-white backdrop:bg-black/75">
+                    <form method="dialog"><button class="float-right rounded-lg bg-zinc-800 px-3 py-1">Close</button></form>
+                    <h2 class="text-xl font-black">{{ inspected?.name ?? 'Your draft' }}</h2>
+                    <p class="mb-4 text-sm text-emerald-300">{{ inspected ? edition.name : 'Custom roster' }}</p>
+                    <div v-for="p in inspected?.roster ?? data.players" :key="p.name" class="border-t border-zinc-700 py-3 text-sm">
+                        <div class="flex justify-between"><strong>{{ p.name }}</strong><span>{{ p.role }} · {{ p.fit ?? p.rating }} / {{ p.rating }} OVR</span></div>
+                        <small class="text-zinc-400">{{ inspected ? inspected.name + ' · ' + edition.name : origin(p) }}</small>
+                    </div>
+                    <p class="mt-2 text-sm">Coach · {{ inspected ? inspected.coaches?.join(', ') || 'Unknown' : data.coach.name + ' · ' + origin(data.coach) }}</p>
+                </dialog>
+                <details class="mb-5 text-sm">
+                    <summary class="cursor-pointer font-bold text-zinc-300">Your draft · Roster origins</summary>
+                    <div v-for="person in [...data.players, data.coach]" :key="person.name" class="mt-2 flex flex-wrap justify-between gap-2">
+                        <span>{{ person.role || 'Coach' }} · {{ person.name }}</span>
+                        <span class="text-zinc-400">{{ origin(person) }}</span>
+                    </div>
+                </details>
                 <section class="rounded-3xl border border-emerald-500/25 bg-emerald-500/5 p-6" aria-live="polite">
                     <p v-if="previous" class="mb-5 text-sm text-zinc-300">
                         {{ previous.stage }} · {{ previous.winner === 0 ? 'Win' : 'Loss' }} vs {{ run.teams[previous.b].name }} ·
@@ -135,6 +185,9 @@ load();
                         <p class="mt-3">Your record · {{ results.filter(m => m.winner === 0).length }} wins / {{ results.filter(m => m.winner !== 0).length }} losses</p>
                     </template>
                 </section>
+                <SiBoard v-if="run.si" :run="run" :edition="edition" @inspect="inspect" />
+                <template v-else>
+                <PlayoffBracket :run="run" :year="Number(edition.year)" />
                 <div class="mt-8 grid gap-6 md:grid-cols-2">
                     <section v-for="(group,i) in run.groups" :key="i">
                         <h2 class="mb-3 font-black">Group {{ 'ABCD'[i] }}</h2>
@@ -142,7 +195,9 @@ load();
                             <thead class="text-zinc-400"><tr><th class="text-left">Team</th><th>W</th><th>L</th><th>Round ±</th></tr></thead>
                             <tbody>
                                 <tr v-for="(id,rank) in standings(run,group)" :key="id" class="border-t border-zinc-800" :class="{'text-emerald-400':id===0,'bg-zinc-900':rank<2}">
-                                    <td class="py-2 text-left">{{ rank+1 }} · {{ run.teams[id].name }}</td>
+                                    <td class="py-2 text-left">{{ rank+1 }} · {{ run.teams[id].name }}
+                                        <small class="block text-zinc-400">{{ id === 0 ? 'Custom roster' : edition.name }}</small>
+                                    </td>
                                     <td>{{ run.teams[id].wins }}</td><td>{{ run.teams[id].losses }}</td><td>{{ run.teams[id].diff }}</td>
                                 </tr>
                             </tbody>
@@ -150,9 +205,10 @@ load();
                     </section>
                 </div>
                 <p class="my-4 text-xs text-zinc-400">Top two qualify · Tiebreaks by round difference, then initial draw order.</p>
+                </template>
                 <h2 class="my-5 text-xl font-black">Match results</h2>
                 <div v-for="(m,i) in [...run.history].reverse()" :key="i" class="border-t border-zinc-800 py-3 text-sm sm:flex sm:justify-between">
-                    <p><span class="mr-3 text-zinc-400">{{ m.stage }}</span>
+                    <p><span class="mr-3 text-zinc-400">{{ m.stage }}{{ m.day ? " · Day " + m.day : "" }}</span>
                         <span :class="{'text-emerald-400':m.winner===m.a}">{{ run.teams[m.a].name }}</span> vs
                         <span :class="{'text-emerald-400':m.winner===m.b}">{{ run.teams[m.b].name }}</span>
                     </p>
