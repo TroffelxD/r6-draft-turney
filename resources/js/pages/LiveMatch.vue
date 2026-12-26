@@ -9,7 +9,7 @@ import { tick, nextRound } from '../liveMatch';
 const props = defineProps({ game: Object, opponent: String });
 defineEmits(['finish']);
 const game=props.game;
-if(game.board && layout(game.maps[game.index].map).blueprint && game.sides.flat().some(p=>!p.pos || p.pos.x<1000)) {
+if(game.board && layout(game.maps[game.index].map).blueprint && game.board.geometryVersion!==2) {
     const players=game.sides.flat();
     const saved=players.map(p=>({...p}));
     deploy(game);

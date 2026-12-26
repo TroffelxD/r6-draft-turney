@@ -1,4 +1,10 @@
 export const groupsByYear = {
+    2023: [
+        ['KOI','G2 Esports','w7m esports','Spacestation Gaming','Elevate'],
+        ['MNM Gaming','Soniqs','Wolves Esports','Team Liquid','Dire Wolves'],
+        ['LOS + oNe','Team BDS','Oxygen Esports','Astralis','CYCLOPS athlete gaming'],
+        ['M80','Heroic','DarkZero Esports','FaZe Clan','Team Secret'],
+    ],
     2025: [
         ['G2 Esports','M80','TEAM JOEL','Team Liquid','Unwanted'],
         ['CAG Osaka','FaZe Clan','FURIA Esports','Shopify Rebellion','Team Secret'],
@@ -13,6 +19,15 @@ export const groupsByYear = {
     ],
 };
 
+// Index pairs in groupsByYear, ordered by playday. Results are generated afresh.
+const fixtures2023 = [
+    ['24 01','02 31','14 32','21 03'],
+    ['21 34','21 40','12 04','23 41'],
+    ['04 32','03 42','34 01','01 42'],
+    ['03 14','43 10','30 24','04 31'],
+    ['31 02','14 23','02 13','43 20'],
+];
+
 export function schedule(year, teams, replaced) {
     const groups = groupsByYear[year].map(names => names.map(name =>
         name === replaced ? 0 : teams.findIndex(t => t.name === name)));
@@ -21,8 +36,10 @@ export function schedule(year, teams, replaced) {
     // Five matchdays, two series per group and one bye per day.
     for (let day = 1; day <= 5; day++) {
         groups.forEach((g, i) => {
-            for (const k of [1,2]) {
-                const a = g[(day+k)%5], b = g[(day+5-k)%5];
+            const games=Number(year)===2023 ? fixtures2023[day-1][i].split(' ') :
+                [1,2].map(k=>[(day+k)%5,(day+5-k)%5]);
+            for (const [x,y] of games) {
+                const a = g[x], b = g[y];
                 queue.push({a:b===0?b:a, b:b===0?a:b, day, stage:'Group '+'ABCD'[i]});
             }
         });
@@ -76,7 +93,7 @@ export function bracket(run) {
         key, stage, games:pairs.map((pair,i) => {
             const code = key+(i+1);
             const m = matches.get(code);
-            const refs = pair.split(' ');
+            const refs = key==='U1' && run.openers ? run.openers[i] : pair.split(' ');
             const ids = refs.map(ref => seeds[ref]);
             if (m?.winner != null) {
                 seeds[code] = m.winner;
@@ -92,7 +109,29 @@ export function bracket(run) {
     }));
 }
 
+// 2023 runners-up choose third-place opponents in points order.
+// Prefer lower-rated opponents while keeping a legal draw for the remaining teams.
+function chooseOpeners(run){
+    const tables=run.groups.map(group=>groupTable(run,group));
+    const order=[0,1,2,3].sort((a,b)=>{
+        const x=tables[a][1],y=tables[b][1];
+        return y.pts-x.pts||y.gd-x.gd||y.rd-x.rd;
+    });
+    const rating=i=>run.teams[tables[i][2].id].rating;
+    function choose(remaining){
+        if(!remaining.length)return [];
+        const group=order[4-remaining.length];
+        for(const candidate of remaining){
+            if(group===candidate)continue;
+            const tail=choose(remaining.filter(i=>i!==candidate));
+            if(tail)return [['ABCD'[group]+'2','ABCD'[candidate]+'3'],...tail];
+        }
+    }
+    return choose([0,1,2,3].sort((a,b)=>rating(a)-rating(b)));
+}
+
 export function nextStage(run) {
+    if(!run.playoff && Number(run.year)===2023)run.openers=chooseOpeners(run);
     run.playoff = true;
     const round = bracket(run).find(r=>r.games.some(g=>!g.m));
     if (!round) {

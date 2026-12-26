@@ -3,11 +3,7 @@ import { computed, ref, watch } from 'vue';
 import SiBoard from './SiBoard.vue';
 import { groupsByYear } from '../sixInvitational';
 import PlayoffBracket from './PlayoffBracket.vue';
-import LiveMatch from './LiveMatch.vue';
-import { kits, assignments, swap } from '../operators';
-import { strategies, explanations } from '../tactics';
-import { beginLive } from '../liveMatch';
-import { refreshStrengths, advance, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
+import { refreshStrengths, fastForward, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
 
 const props = defineProps({ draftId: String });
 const data = ref(null);
@@ -34,16 +30,13 @@ const key = 'r6:tournament:v1:' + props.draftId;
 const match = computed(() => run.value?.queue[0]);
 const opponent = computed(() => run.value?.teams[match.value?.b]);
 const choice = ref(null);
-function setStrategy(type,value) {
-    match.value.strategy ??= ['Adaptive','Adaptive'];
-    match.value.strategy[type]=value;
+function quick(all=false){
+    choice.value=null;
+    fastForward(run.value,all);
 }
-function selectOperator(type,index,name) {
-    match.value.loadout ??= kits.map((_,s)=>assignments(data.value.players,s));
-    swap(match.value.loadout[type],index,name);
-}
-function operator(type,index) {
-    return (match.value.loadout?.[type] ?? assignments(data.value.players,type))[index];
+function enter(all=false){
+    run.value=start(data.value.events[selected.value],lineup(data.value),true,field.value.flat()[place.value]);
+    if(all)quick(true);
 }
 const step = computed(() => vetoStep(run.value));
 const ready = computed(() => step.value === 'Locked');
@@ -129,7 +122,10 @@ load();
                     </div>
                     <p class="pt-3">Coach · {{ data.coach.name }}<small class="block text-zinc-400">{{ origin(data.coach) }}</small></p>
                 </div>
-                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="run = start(data.events[selected], lineup(data), true, field.flat()[place])">Start tournament →</button>
+                <p v-if="data.events[selected].year===2023" class="mb-4 text-sm text-zinc-400">Historical rosters · OVR estimated from SiegeGG event ratings. Uses the current nine-map pool.</p>
+                <button class="w-full rounded-xl bg-emerald-400 p-4 font-black text-black hover:bg-emerald-300" @click="enter(true)">Play full tournament →</button>
+                <p class="my-3 text-center text-sm text-zinc-400">Automatic vetoes and results through the grand final</p>
+                <button class="w-full rounded-xl border border-zinc-600 p-3 font-bold" @click="enter()">Play match by match</button>
             </section>
             <template v-else>
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -144,7 +140,7 @@ load();
                     <h2 class="text-xl font-black">{{ inspected?.name ?? 'Your draft' }}</h2>
                     <p class="mb-4 text-sm text-emerald-300">{{ inspected ? edition.name : 'Custom roster' }}</p>
                     <div v-for="p in inspected?.roster ?? data.players" :key="p.name" class="border-t border-zinc-700 py-3 text-sm">
-                        <div class="flex justify-between"><strong>{{ p.name }}</strong><span>{{ p.role }} · {{ p.fit ?? p.rating }} / {{ p.rating }} OVR</span></div>
+                        <div class="flex justify-between"><strong>{{ p.name }}</strong><span v-if="p.siegeRating">SiegeGG {{ p.siegeRating.toFixed(2) }} · {{ p.rating }} OVR</span><span v-else>{{ p.role }} · {{ p.fit ?? p.rating }} / {{ p.rating }} OVR</span></div>
                         <small class="text-zinc-400">{{ inspected ? inspected.name + ' · ' + edition.name : origin(p) }}</small>
                     </div>
                     <p class="mt-2 text-sm">Coach · {{ inspected ? inspected.coaches?.join(', ') || 'Unknown' : data.coach.name + ' · ' + origin(data.coach) }}</p>
@@ -161,8 +157,7 @@ load();
                         {{ previous.stage }} · {{ previous.winner === 0 ? 'Win' : 'Loss' }} vs {{ run.teams[previous.b].name }} ·
                         <span v-for="score in previous.scores" :key="score.map" class="mr-3">{{ score.map }} {{ score.left }}–{{ score.right }}</span>
                     </p>
-                    <LiveMatch v-if="match?.live" :game="match.live" :opponent="opponent.name" @finish="advance(run, match.live.scores)" />
-                    <template v-else-if="match">
+                    <template v-if="match">
                         <p v-if="match.poolChanged" class="mb-3 text-sm text-amber-300">Pool updated. This veto restarted because a previously selected map was removed.</p>
                         <p class="text-xs font-bold uppercase tracking-widest text-emerald-400">{{ match.stage }} · {{ 'BO' + seriesSize(run) }}</p>
                         <h2 class="my-4 flex flex-wrap items-center gap-3 text-2xl font-black">
@@ -170,6 +165,12 @@ load();
                             <img v-if="opponent.logo" :src="opponent.logo" alt="" class="size-10 object-contain" @error="$event.target.hidden = true">
                             {{ opponent.name }}
                         </h2>
+                        <p v-if="match.live" class="mb-3 text-sm text-amber-200">Live match paused · {{ match.live.maps[match.live.index].map }} {{ match.live.left }}–{{ match.live.right }} · Completed rounds carry over.</p>
+                        <div class="mb-5 flex flex-wrap gap-3">
+                            <button class="rounded-xl bg-emerald-400 px-5 py-3 font-black text-black" @click="quick()">Play this series →</button>
+                            <button class="rounded-xl border border-emerald-400/50 px-5 py-3 font-bold text-emerald-300" @click="quick(true)">Finish tournament →</button>
+                        </div>
+                        <p v-if="!ready" class="mb-4 text-sm text-zinc-400">Choose maps below or let the teams complete the remaining vetoes automatically.</p>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <strong class="text-xl">{{ ready ? 'Map order locked' : step + ' a map' }}</strong>
                             <span class="text-sm text-zinc-400">{{ ready ? 'Ready to play' : 'Your turn · Opponent responds automatically' }}</span>
@@ -192,32 +193,14 @@ load();
                                 <strong>{{ i+1 }} · {{ map }}</strong>
                                 <span class="text-sm text-emerald-300">{{ match.picks ? status(map) : 'Map ' + (i+1) }}</span>
                             </div>
-                            <h3 class="mt-6 font-black">Operator lineup</h3>
-                            <p class="mb-3 text-sm text-zinc-400">Pick five of twelve per side. Selecting a teammate's operator swaps them. Adaptive changes tactics after a lost round.</p>
-                            <div class="grid gap-4 md:grid-cols-2">
-                                <section v-for="(kit,type) in kits" :key="type" class="rounded-xl bg-zinc-950/70 p-4">
-                                    <h4 class="mb-2 text-xs font-black uppercase tracking-widest" :class="type?'text-sky-300':'text-amber-300'">{{ type?'Defense':'Attack' }}</h4>
-                                    <label class="mb-3 flex items-center justify-between text-sm">Game plan
-                                        <select class="rounded-lg bg-zinc-800 px-3 py-2" :value="match.strategy?.[type] ?? 'Adaptive'" @change="setStrategy(type,$event.target.value)">
-                                            <option v-for="name in strategies[type]" :key="name">{{ name }}</option>
-                                        </select>
-                                    </label>
-                                    <p class="mb-3 text-xs text-zinc-400">{{ explanations[match.strategy?.[type] ?? 'Adaptive'] }}</p>
-                                    <label v-for="(player,i) in data.players" :key="i" class="block border-t border-zinc-800 py-2">
-                                        <span class="flex items-center justify-between gap-2 text-sm">{{ player.name }}
-                                            <select :value="operator(type,i)" :aria-label="player.name+(type?' defense':' attack')" class="rounded-lg bg-zinc-800 px-3 py-1 font-bold" @change="selectOperator(type,i,$event.target.value)">
-                                                <option v-for="op in kit" :key="op[0]">{{ op[0] }}</option>
-                                            </select>
-                                        </span>
-                                        <small class="mt-1 block text-zinc-400">{{ kit.find(op=>op[0]===operator(type,i))?.[2] }}</small>
-                                    </label>
-                                </section>
-                            </div>
-                            <button class="mt-5 w-full rounded-xl bg-emerald-400 px-6 py-3 font-black text-black" @click="beginLive(run,data)">Start live match →</button>
+
                         </div>
                     </template>
                     <template v-else>
                         <h2 class="text-3xl font-black text-emerald-400">{{ run.champion === 0 ? 'You won the tournament!' : 'Champion · ' + run.teams[run.champion].name }}</h2>
+                        <p class="mt-3 font-bold">Grand final · {{ run.teams[run.history.at(-1).a].name }} {{ run.history.at(-1).scores.filter(s=>s.left>s.right).length }}–{{ run.history.at(-1).scores.filter(s=>s.right>s.left).length }} {{ run.teams[run.history.at(-1).b].name }}</p>
+                        <p class="mt-2 text-sm text-zinc-400">{{ run.history.length }} series completed · Your last stage · {{ previous?.stage }}</p>
+                        <button class="mt-4 rounded-lg border border-emerald-400/50 px-4 py-2 font-bold text-emerald-300" @click="reset">Choose another tournament</button>
                         <p class="mt-3">Your record · {{ results.filter(m => m.winner === 0).length }} wins / {{ results.filter(m => m.winner !== 0).length }} losses</p>
                     </template>
                 </section>

@@ -1,0 +1,788 @@
+{
+  "id": "si-2023",
+  "name": "Six Invitational 2023",
+  "year": 2023,
+  "source": "https://siege.gg/competitions/5-six-invitational-2023",
+  "teams": [
+    {
+      "name": "Astralis",
+      "logo": "https://cdn.siege.gg/org-858-astralis.png?resize=72&type=webp",
+      "rating": 88,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Shuttle",
+          "rating": 83,
+          "fit": 83,
+          "siegeRating": 0.81
+        },
+        {
+          "name": "iconic",
+          "rating": 91,
+          "fit": 91,
+          "siegeRating": 1.02
+        },
+        {
+          "name": "Forrest",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.94
+        },
+        {
+          "name": "J9O",
+          "rating": 91,
+          "fit": 91,
+          "siegeRating": 1.03
+        },
+        {
+          "name": "Spiff",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Team Secret",
+      "logo": "https://cdn.siege.gg/org-311-scrt.png?resize=72&type=webp",
+      "rating": 86,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Kendrew",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.87
+        },
+        {
+          "name": "ASTRO_",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.93
+        },
+        {
+          "name": "SLEBBEN",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.79
+        },
+        {
+          "name": "Gruby",
+          "rating": 91,
+          "fit": 91,
+          "siegeRating": 1.02
+        },
+        {
+          "name": "Savage",
+          "rating": 83,
+          "fit": 83,
+          "siegeRating": 0.81
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Team BDS",
+      "logo": "https://cdn.siege.gg/org-507-bds-2.png?resize=72&type=webp",
+      "rating": 92,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "BriD",
+          "rating": 90,
+          "fit": 90,
+          "siegeRating": 0.99
+        },
+        {
+          "name": "RENSHIRO",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        },
+        {
+          "name": "Elemzje",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.95
+        },
+        {
+          "name": "Shaiiko",
+          "rating": 99,
+          "fit": 99,
+          "siegeRating": 1.24
+        },
+        {
+          "name": "LikEfac",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.11
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "CYCLOPS athlete gaming",
+      "logo": "https://cdn.siege.gg/org-199-cycp.png?resize=72&type=webp",
+      "rating": 85,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "SUZUC",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "Anitun",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.93
+        },
+        {
+          "name": "BlackRay",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.78
+        },
+        {
+          "name": "Ayagator",
+          "rating": 84,
+          "fit": 84,
+          "siegeRating": 0.85
+        },
+        {
+          "name": "Zaka",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.91
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Heroic",
+      "logo": "https://cdn.siege.gg/org-859-heroic-3.png?resize=72&type=webp",
+      "rating": 88,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "UUNO",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.88
+        },
+        {
+          "name": "Sloth",
+          "rating": 86,
+          "fit": 86,
+          "siegeRating": 0.89
+        },
+        {
+          "name": "GRIZZLY",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.93
+        },
+        {
+          "name": "jume",
+          "rating": 90,
+          "fit": 90,
+          "siegeRating": 1.01
+        },
+        {
+          "name": "nudl",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Soniqs",
+      "logo": "https://cdn.siege.gg/org-434-sq-2.png?resize=72&type=webp",
+      "rating": 92,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Geometrics",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.98
+        },
+        {
+          "name": "CTZN",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        },
+        {
+          "name": "Rexen",
+          "rating": 96,
+          "fit": 96,
+          "siegeRating": 1.14
+        },
+        {
+          "name": "Gryxr",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        },
+        {
+          "name": "Gunnar",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.98
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "FaZe Clan",
+      "logo": "https://cdn.siege.gg/org-24-faze-2.png?resize=72&type=webp",
+      "rating": 91,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Astro",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.94
+        },
+        {
+          "name": "Bullet1",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.91
+        },
+        {
+          "name": "Cyber",
+          "rating": 96,
+          "fit": 96,
+          "siegeRating": 1.15
+        },
+        {
+          "name": "soulz",
+          "rating": 96,
+          "fit": 96,
+          "siegeRating": 1.15
+        },
+        {
+          "name": "VITAKING",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "M80",
+      "logo": "https://cdn.siege.gg/org-963-m80-1.png?resize=72&type=webp",
+      "rating": 91,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Yoggah",
+          "rating": 91,
+          "fit": 91,
+          "siegeRating": 1.03
+        },
+        {
+          "name": "GMZ",
+          "rating": 91,
+          "fit": 91,
+          "siegeRating": 1.03
+        },
+        {
+          "name": "Kyno",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.04
+        },
+        {
+          "name": "SpiriTz",
+          "rating": 83,
+          "fit": 83,
+          "siegeRating": 0.82
+        },
+        {
+          "name": "DiasLucas",
+          "rating": 97,
+          "fit": 97,
+          "siegeRating": 1.17
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Dire Wolves",
+      "logo": "https://cdn.siege.gg/org-863-dw-2.png?resize=72&type=webp",
+      "rating": 83,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "RAY",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.8
+        },
+        {
+          "name": "Souffle",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.87
+        },
+        {
+          "name": "Pikan",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.78
+        },
+        {
+          "name": "Jackywu",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.86
+        },
+        {
+          "name": "HARAM3E.",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.79
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Spacestation Gaming",
+      "logo": "https://cdn.siege.gg/org-64-ssg-1.png?resize=72&type=webp",
+      "rating": 86,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Bosco",
+          "rating": 86,
+          "fit": 86,
+          "siegeRating": 0.9
+        },
+        {
+          "name": "Hotancold",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.97
+        },
+        {
+          "name": "RAMPY",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "YETI",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.91
+        },
+        {
+          "name": "Fultz",
+          "rating": 83,
+          "fit": 83,
+          "siegeRating": 0.83
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Elevate",
+      "logo": "https://cdn.siege.gg/org-91-elv.png?resize=72&type=webp",
+      "rating": 86,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Scatman",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.05
+        },
+        {
+          "name": "DCH",
+          "rating": 82,
+          "fit": 82,
+          "siegeRating": 0.8
+        },
+        {
+          "name": "sprOnigiri",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.93
+        },
+        {
+          "name": "Markelelele",
+          "rating": 83,
+          "fit": 83,
+          "siegeRating": 0.81
+        },
+        {
+          "name": "MrPuncH",
+          "rating": 84,
+          "fit": 84,
+          "siegeRating": 0.84
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "MNM Gaming",
+      "logo": "https://cdn.siege.gg/org-329-mnmg.png?resize=72&type=webp",
+      "rating": 93,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "NELO",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.91
+        },
+        {
+          "name": "Yuzus",
+          "rating": 96,
+          "fit": 96,
+          "siegeRating": 1.15
+        },
+        {
+          "name": "Nafe",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.95
+        },
+        {
+          "name": "Solotov",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.11
+        },
+        {
+          "name": "Tyrant",
+          "rating": 98,
+          "fit": 98,
+          "siegeRating": 1.19
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Wolves Esports",
+      "logo": "https://cdn.siege.gg/org-929-wolves.png?resize=72&type=webp",
+      "rating": 88,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "BiBoo",
+          "rating": 90,
+          "fit": 90,
+          "siegeRating": 1.01
+        },
+        {
+          "name": "RISZE",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.88
+        },
+        {
+          "name": "Shiinka",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.94
+        },
+        {
+          "name": "P4",
+          "rating": 86,
+          "fit": 86,
+          "siegeRating": 0.89
+        },
+        {
+          "name": "Mowwwgli",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.04
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "G2 Esports",
+      "logo": "https://cdn.siege.gg/org-313-g2.png?resize=72&type=webp",
+      "rating": 93,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Doki",
+          "rating": 95,
+          "fit": 95,
+          "siegeRating": 1.12
+        },
+        {
+          "name": "Virtue",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.06
+        },
+        {
+          "name": "Blurr",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "Benjamaster",
+          "rating": 98,
+          "fit": 98,
+          "siegeRating": 1.19
+        },
+        {
+          "name": "Alem4o",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "w7m esports",
+      "logo": "https://cdn.siege.gg/org-658-w7m-2.png?resize=72&type=webp",
+      "rating": 93,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "JULIO",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        },
+        {
+          "name": "HerdsZ",
+          "rating": 95,
+          "fit": 95,
+          "siegeRating": 1.13
+        },
+        {
+          "name": "Kheyze",
+          "rating": 93,
+          "fit": 93,
+          "siegeRating": 1.07
+        },
+        {
+          "name": "Jv92",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.05
+        },
+        {
+          "name": "volpz",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.11
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Oxygen Esports",
+      "logo": "https://cdn.siege.gg/org-655-oxg-4.png?resize=72&type=webp",
+      "rating": 91,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "VERTCL",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.98
+        },
+        {
+          "name": "FOXA",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.05
+        },
+        {
+          "name": "SWEATER",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "Dream",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.93
+        },
+        {
+          "name": "Nuers",
+          "rating": 98,
+          "fit": 98,
+          "siegeRating": 1.21
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "KOI",
+      "logo": "https://cdn.siege.gg/org-962-koi.png?resize=72&type=webp",
+      "rating": 91,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Kantoraketti",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        },
+        {
+          "name": "LeonGids",
+          "rating": 88,
+          "fit": 88,
+          "siegeRating": 0.95
+        },
+        {
+          "name": "Spoit",
+          "rating": 97,
+          "fit": 97,
+          "siegeRating": 1.17
+        },
+        {
+          "name": "Deapek",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.05
+        },
+        {
+          "name": "CRY1NNN",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "Team Liquid",
+      "logo": "https://cdn.siege.gg/org-69-tl-4.png?resize=72&type=webp",
+      "rating": 90,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "nesk",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "Paluh",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        },
+        {
+          "name": "Lagonis",
+          "rating": 86,
+          "fit": 86,
+          "siegeRating": 0.89
+        },
+        {
+          "name": "AsK",
+          "rating": 86,
+          "fit": 86,
+          "siegeRating": 0.89
+        },
+        {
+          "name": "resetz",
+          "rating": 96,
+          "fit": 96,
+          "siegeRating": 1.15
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "LOS + oNe",
+      "logo": "https://cdn.siege.gg/org-966-lpo.png?resize=72&type=webp",
+      "rating": 90,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "RHZ",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.98
+        },
+        {
+          "name": "Dotz",
+          "rating": 87,
+          "fit": 87,
+          "siegeRating": 0.92
+        },
+        {
+          "name": "Dash",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.05
+        },
+        {
+          "name": "Maia",
+          "rating": 92,
+          "fit": 92,
+          "siegeRating": 1.06
+        },
+        {
+          "name": "L0BIN",
+          "rating": 90,
+          "fit": 90,
+          "siegeRating": 0.99
+        }
+      ],
+      "coaches": []
+    },
+    {
+      "name": "DarkZero Esports",
+      "logo": "https://cdn.siege.gg/org-357-dzro.png?resize=72&type=webp",
+      "rating": 89,
+      "pool": 85,
+      "roster": [
+        {
+          "name": "Canadian",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.87
+        },
+        {
+          "name": "Skys",
+          "rating": 85,
+          "fit": 85,
+          "siegeRating": 0.87
+        },
+        {
+          "name": "njr",
+          "rating": 94,
+          "fit": 94,
+          "siegeRating": 1.1
+        },
+        {
+          "name": "Panbazou",
+          "rating": 93,
+          "fit": 93,
+          "siegeRating": 1.07
+        },
+        {
+          "name": "Gaveni",
+          "rating": 89,
+          "fit": 89,
+          "siegeRating": 0.96
+        }
+      ],
+      "coaches": []
+    }
+  ]
+}

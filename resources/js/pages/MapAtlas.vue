@@ -11,7 +11,17 @@ const floor=ref(0);
 const site=ref(0);
 const start=ref(null);
 const end=ref(null);
-const plan=computed(()=>layout(name.value));
+const opened=ref([]),holes=ref([]);
+function reset(){
+    opened.value=[];
+    holes.value=[];
+    start.value=end.value=null;
+}
+function toggle(list,id){
+    if(list.includes(id))list.splice(list.indexOf(id),1);
+    else list.push(id);
+}
+const plan=computed(()=>layout(name.value,opened.value,holes.value));
 const pair=computed(()=>plan.value.pairs[site.value]);
 const nodes=computed(()=>[pair.value[0],pair.value[2]]);
 const rooms=computed(()=>plan.value.rooms.filter(r=>level(r.id)===floor.value));
@@ -22,6 +32,7 @@ const portals=computed(()=>[...plan.value.stairs.map(s=>({...s,kind:'Stair'})),.
 const label=id=>plan.value.floors[level(id)]+' '+plan.value.rooms[id].name;
 const first=map=>layout(map).floors.indexOf('1F');
 function select(map) {
+    reset();
     name.value=map;
     floor.value=first(map);
     site.value=plan.value.pairs.findIndex(p=>level(p[0])===floor.value);
@@ -64,9 +75,15 @@ select(name.value);
                             <button v-for="(f,i) in plan.floors" :key="f" :aria-pressed="floor===i" class="rounded px-4 py-2 font-bold" :class="floor===i?'bg-cyan-300 text-slate-950':'bg-slate-800'" @click="floor=i">{{ f }}</button>
                         </div>
                     </div>
+                    <div class="mb-3 flex flex-wrap items-center gap-3 text-xs font-semibold">
+                        <span class="text-cyan-300">↕ Stairs · EXT Outside</span>
+                        <span class="text-amber-300">▧ Hatch · ┄ Soft wall</span>
+                        <span class="text-emerald-300">{{ opened.length }} walls · {{ holes.length }} hatches open</span>
+                        <button class="ml-auto rounded bg-slate-700 px-3 py-1.5" @click="reset">Reset preview</button>
+                    </div>
                     <div class="overflow-x-auto">
                         <svg :viewBox="plan.blueprint?imageInfo(plan,floor).view:'-6 '+(floor*stride-6)+' 832 408'" class="w-full min-w-[610px] overflow-hidden" aria-label="Interactive schematic">
-                            <BankPlan v-if="plan.blueprint" :plan="plan" :floor="floor" :sites="nodes" :route="route" :start="start" @select="mark" @floor="floor=$event"/>
+                            <BankPlan v-if="plan.blueprint" :plan="plan" :floor="floor" :sites="nodes" :route="route" :start="start" @select="mark" @floor="floor=$event" @panel="toggle(opened,$event)" @hatch="toggle(holes,$event)"/>
                             <template v-else><g v-for="r in rooms" :key="r.id" role="button" tabindex="0" :aria-label="label(r.id)" @click="mark(r.id)" @keydown.enter="mark(r.id)"
                                 :transform="'translate('+r.x+' '+r.y+')'" class="cursor-pointer hover:brightness-150">
                                 <rect x="-82" y="-66" width="164" height="132" :fill="nodes.includes(r.id)?'#65461d':route.includes(r.id)||start===r.id?'#14665e':'#22344a'"/>
@@ -85,7 +102,7 @@ select(name.value);
                             </g>
                         </template></svg>
                     </div>
-                    <p class="mt-4 text-sm text-slate-300">Select two rooms to trace a route. Change floors between selections to include stairs. Hatches start closed.</p>
+                    <p class="mt-4 text-sm text-slate-300">Select two zones to trace a route. Click a wall or hatch to preview an opening. Hatches only allow drops. Exterior breaches provide entry from outside. This preview does not affect live matches.</p>
                     <div v-if="start!=null" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-emerald-300">
                         <button v-for="id in route.length?route:[start]" :key="id" class="rounded bg-emerald-950 px-2 py-1" @click="floor=level(id)">{{ label(id) }}</button>
                         <button class="underline" @click="start=end=null">Clear</button>
@@ -98,7 +115,7 @@ select(name.value);
                         <span class="block"><b class="mr-3 text-amber-300">A</b>{{ label(p[0]) }}</span>
                         <span class="block"><b class="mr-3 text-amber-300">B</b>{{ label(p[2]) }}</span>
                     </button>
-                    <p v-if="plan.blueprint" class="mt-5 text-xs text-slate-400">Uploaded floor plans · Estimated room names, sites, routes and floor connections.</p><p v-else class="mt-5 text-xs leading-5 text-slate-400">Schematic layouts used in the simulation. Room shapes and connections are approximate.</p>
+                    <p v-if="plan.blueprint" class="mt-5 text-xs text-slate-400">Uploaded plans · Estimated site positions and routes. S = stairs, H = hatch, Z = navigation zone. Only marked walls are interactive.</p><p v-else class="mt-5 text-xs leading-5 text-slate-400">Schematic layouts used in the simulation. Room shapes and connections are approximate.</p>
                     <a class="mt-3 block text-sm text-cyan-300" :href="plan.url" target="_blank" rel="noopener noreferrer">Ubisoft blueprints ↗</a>
                     <a class="mt-2 block text-sm text-cyan-300" href="https://stratbook.gg/maps" target="_blank" rel="noopener noreferrer">Stratbook maps ↗</a>
                 </aside>

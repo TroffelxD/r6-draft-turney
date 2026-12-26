@@ -38,23 +38,33 @@ const devices = computed(()=>[
     ...(board.value.camera.absent?[]:[{...board.value.camera,label:'C',inactive:!board.value.camera.charges || board.value.camera.off,title:'Camera'}]),
     ...(board.value.trap?[{...board.value.trap,label:'T',title:'Trap'}]:[]),
 ]);
-const panels = computed(()=>plan.value.panels.filter(p=>p.vertical));
+const panels = computed(()=>plan.value.panels.filter(p=>plan.value.key ? level(p.id)===floor.value : p.vertical));
 const charge = panel=>props.game.sides[props.game.attack].find(p=>p.alive && p.breach?.code===panel.code)?.charging;
 const panelColor = p=>p.open?'#72fbd3':p.code===board.value.reinforced?'#ef8dff':'#ffb83d';
 const colors = ['#52efb5','#ffad69'];
 const selected = ref(null);
 const tracked = computed(()=>selected.value==null ? null : props.game.sides.flat()[selected.value]);
-const route = computed(()=>{
-    const p=tracked.value;
-    if (!p?.alive || p.aid || p.charging || props.game.result) return '';
+const showRoutes=ref(true);
+const clockLabel=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+const zone=id=>plan.value.rooms[id].name;
+const orders=side=>[...new Set(props.game.sides[side].filter(p=>p.alive).map(p=>zone(p.pos.dest)))].join(' / ');
+const defenseOrders=computed(()=>orders(1-props.game.attack));
+const attackOrders=computed(()=>orders(props.game.attack));
+const lane=computed(()=>Number(board.value.target===board.value.sites[1]));
+function routeFor(p){
+    if (!p?.alive || p.aid || p.charging || p.stun || props.game.result || floorAt(p.pos)!==floor.value) return '';
     const pos=p.pos;
     const start=pos.route.at(-1)?.node ?? pos.node;
     const ids=path(plan.value,start,pos.dest);
     const rest=ids.slice(1).flatMap((id,i)=>[...(plan.value.via?.[ids[i]+'-'+id]??[]),center(id,plan.value)]);
     const points=[pos,...pos.route,...rest];
     const exit=points.findIndex(pt=>floorAt(pt)!==floor.value);
-    return points.slice(0,exit<0?points.length:exit).map(pt=>pt.x+','+pt.y).join(' ');
-});
+    const segment=points.slice(0,exit<0?points.length:exit);
+    return segment.length>1?segment.map(pt=>pt.x+','+pt.y).join(' '):'';
+}
+const route=computed(()=>routeFor(tracked.value));
+const teamRoutes=computed(()=>!showRoutes.value || tracked.value || !board.value.play ? [] :
+    props.game.sides.flatMap((side,s)=>side.map(p=>({points:routeFor(p),color:colors[s],key:s+'-'+p.slot}))).filter(r=>r.points));
 const job = p=>p.down?'DBNO':!p.alive?'Out':p.stun?'Stunned':p.task ?? 'Deploy';
 const shot = computed(()=>props.game.board.shot);
 const duration = computed(()=>props.paused || props.game.result ? '0ms' : Math.max(90,900/props.speed)+'ms');
@@ -76,6 +86,23 @@ function follow(i) {
             <strong :style="{color:colors[game.attack]}">ATK · {{ board.calls[0] }} · {{ game.planted?'Hold':board.execute?'Execute':'Approach' }}</strong>
             <span class="text-amber-200">{{ game.planted?'Device':'Target' }} · {{ plan.rooms[game.planted ? roomAt(board.device) : game.action?.site ?? board.target].name }}</span>
             <strong :style="{color:colors[1-game.attack]}">DEF · {{ game.planted?'Retake':board.calls[1] }}</strong>
+        </div>
+        <div v-if="board.play && board.pushAt && !game.result" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 text-xs">
+            <span v-if="game.planted" :style="{color:colors[game.attack]}">
+                Guard {{ zone(roomAt(board.device)) }} · {{ attackOrders }}
+            </span>
+            <span v-else :style="{color:colors[game.attack]}">
+                {{ board.pivot?'Rotated':'Main' }} · {{ zone(board.play.entries[lane]) }}
+                → {{ zone(board.target) }} · Flank {{ zone(board.play.entries[1-lane]) }}
+                <b v-if="!board.execute"> · Push {{ clockLabel(board.pushAt) }}</b>
+            </span>
+            <button type="button" class="rounded border border-slate-600 px-2 py-1 hover:bg-slate-800" :aria-pressed="showRoutes" @click="tracked ? follow(selected) : showRoutes=!showRoutes">
+                {{ tracked?'Stop following '+tracked.name:showRoutes?'Hide routes':'Show routes' }}
+            </button>
+            <span :style="{color:colors[1-game.attack]}">
+                {{ game.planted?'Retake':game.time>board.recallAt?board.calls[1]:'Hold sites' }} · {{ defenseOrders }}
+                <b v-if="!game.planted && game.time>board.recallAt"> · Recall {{ clockLabel(board.recallAt) }}</b>
+            </span>
         </div>
         <details v-if="!game.finished" class="border-b border-slate-800 px-4 py-2 text-xs">
             <summary class="cursor-pointer font-bold text-emerald-300">Game plan · next round</summary>
@@ -182,6 +209,7 @@ function follow(i) {
                         </g>
                     </g>
                     <circle v-if="board.field" :cx="board.field.x" :cy="board.field.y" r="85" fill="#c084fc33" stroke="#d8b4fe" stroke-dasharray="6 4"/>
+                    <polyline v-for="line in teamRoutes" :key="line.key" :points="line.points" fill="none" :stroke="line.color" stroke-dasharray="4 4" stroke-width="1.7" opacity=".8" pointer-events="none"/>
                     <polyline v-if="route" :points="route" fill="none" stroke="#fff" stroke-dasharray="5 6" stroke-width="2.5"/>
                     <g v-if="game.board.device" :transform="'translate('+game.board.device.x+' '+game.board.device.y+')'">
                         <circle r="24" fill="#fc455036" stroke="#ff616b" stroke-width="2"/>
@@ -234,7 +262,7 @@ function follow(i) {
                     </g>
                     <g v-if="shot" :opacity="1-shot.age/7" stroke-width="2.5" pointer-events="none">
                         <line v-if="Math.floor(shot.y1/stride)===Math.floor(shot.y2/stride)" :x1="shot.x1" :y1="shot.y1" :x2="shot.x2" :y2="shot.y2" :stroke="colors[shot.side]"/>
-                        <text v-else-if="[Math.floor(shot.y1/stride),Math.floor(shot.y2/stride)].includes(floor)" :x="shot.x1" :y="shot.y1%stride+floor*stride-20" text-anchor="middle" fill="#ffbf69" font-size="14">↕ Hatch hit</text>
+                        <text v-else-if="[Math.floor(shot.y1/stride),Math.floor(shot.y2/stride)].includes(floor)" :x="Math.floor(shot.y1/stride)===floor?shot.x1:shot.x2" :y="(Math.floor(shot.y1/stride)===floor?shot.y1:shot.y2)-20" text-anchor="middle" fill="#ffbf69" font-size="14">↕ Hatch hit</text>
                         <circle :cx="shot.x2" :cy="shot.y2" :r="12+shot.age*2" stroke="#fff" fill="none"/>
                     </g>
                 </svg>

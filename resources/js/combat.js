@@ -13,7 +13,8 @@ export function prepare(g) {
     b.effects=[];
     b.projectiles=[];
     b.devices=[
-        ['ADS',(b.base??0)+8],['Wire',(b.base??0)+7],['Shield',b.sites[0]],['Alarm',(b.base??0)+6],['Nitro',b.target],
+        ['ADS',b.play?.angles[0]??(b.base??0)+8],['Wire',b.play?.entries[0]??(b.base??0)+7],
+        ['Shield',b.sites[0]],['Alarm',b.play?.angles[1]??(b.base??0)+6],['Nitro',b.sites[1]],
     ].map(([kind,node])=>({kind,...center(node,geometry(g)),node,off:0,spent:false}));
     if (g.sides[1-g.attack].some(p=>p.op==='Latch')) {
         const panel=geometry(g).panels.find(p=>p.code===b.reinforced);
@@ -89,7 +90,7 @@ export function medical(g) {
                 p.aid={slot:target.slot,revive,left:revive?4:3};
             }
             if (--p.aid.left) continue;
-            if (revive) Object.assign(target,{alive:true,hp:35,down:0,revived:true,breach:null});
+            if (revive) Object.assign(target,{alive:true,hp:35,down:0,revived:true});
             else {
                 target.hp=Math.min(target.maxHp,target.hp+40);
                 p.medkit=false;
@@ -120,11 +121,18 @@ function detonate(g,q) {
         return;
     }
     if (q.kind==='Impact') {
-        const panel=plan.panels.find(w=>w.vertical && !w.open && w.code!==b.reinforced && distance(q,w)<radius);
+        const panel=plan.panels.filter(w=>!w.open && w.code!==b.reinforced && distance(q,w)<radius &&
+            (w.points ? [w.split-1,w.split+1].some(i=>visible(plan,q,w.points[i])) : w.vertical))
+            .sort((a,b)=>distance(q,a)-distance(q,b))[0];
         if (panel) {
             b.opened.push(panel.code);
             b.flash={code:panel.code,left:6};
             for (const p of g.sides[g.attack]) if (p.breach?.code===panel.code) {
+                // Finish any remaining approach before walking through the new opening.
+                if(p.breach.approach){
+                    p.pos.route.push(...panel.points.slice(panel.split),{...center(panel.to,plan),node:panel.to});
+                    p.pos.wait=0;
+                }
                 p.breach=null;
                 p.charging=0;
             }
@@ -134,7 +142,8 @@ function detonate(g,q) {
         for (const d of b.devices) if (distance(d,q)<radius && visible(plan,d,q)) d.spent=true;
     }
     if (q.kind==='Frag' || q.kind==='Impact') {
-        const hatch=plan.hatches.find(h=>h.high===roomAt(q) && !b.holes?.includes(h.low));
+        const hatch=plan.hatches.filter(h=>!b.holes?.includes(h.low) && visible(plan,q,center(h.high,plan)))
+            .sort((a,b)=>distance(q,center(a.high,plan))-distance(q,center(b.high,plan)))[0];
         if (hatch && distance(q,center(hatch.high,plan))<=radius) {
             b.holes ??= [];
             b.holes.push(hatch.low);

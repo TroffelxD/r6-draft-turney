@@ -1,3 +1,5 @@
+import {hatchFor} from './mapGeometry.js';
+import {roundPlan} from './sitePlans.js';
 import { center, roomAt, visible, level } from './mapGeometry.js';
 
 export const strategies = [
@@ -8,7 +10,7 @@ export const strategies = [
 export const explanations = {
     Vertical:'Send a pair to the adjacent floor. Open the hatch and cover the site before the push.',
     'Floor control':'Guard the floor above or below the sites. Contest breaches and rotate back for the retake.',
-    Adaptive:'Switch the opening after a loss. React to intel and numbers during the round.',
+    Adaptive:'Use the site playbook. Change the approach after a loss on this site.',
     Rush:'Move early and attack the site with 2:35 left.',
     'Roam clear':'Hunt spotted roamers before pushing the site at 1:30.',
     Controlled:'Stage near the objective, then push together at 1:18.',
@@ -121,12 +123,15 @@ export function skills(g,plan) {
 
 export function coordinate(g,plan) {
     const b=g.board;
+    if(b.play===undefined)b.play=roundPlan(g,b.sites);
+    const play=b.play;
     const atk=g.attack, def=1-atk;
     const attack=alive(g.sides[atk]), defense=alive(g.sides[def]);
     if (!b.calls) {
         b.calls=strategies.map((options,i)=>{
             const choice=(i===0?atk:def)===0 ? g.strategy?.[i] : null;
             if (choice && choice!=='Adaptive') return choice;
+            if (play) return i===0?play.push:play.hold;
             const last=g.lastCalls?.[i];
             const failed=last && g.lastWinner!==(i===0?atk:def);
             const next=failed ? options.indexOf(last) : g.round+g.index+i;
@@ -143,28 +148,36 @@ export function coordinate(g,plan) {
         b.target=b.sites.find(id=>id!==b.target);
         g.log.unshift({text:igl.name+' · Rotate to '+plan.rooms[b.target].name,time:g.time,side:atk,planted:false});
     }
-    b.execute=g.planted || !!g.action || g.time<=({'Rush':155,'Controlled':78,'Roam clear':90,'Late execute':48,'Vertical':65})[push] ||
+    const manual=i=>(i?def:atk)===0 && g.strategy?.[i] && g.strategy[i]!=='Adaptive';
+    b.pushAt ??= play&&!manual(0)&&play.push===push?play.execute:({'Rush':155,'Controlled':78,'Roam clear':90,'Late execute':48,'Vertical':65})[push];
+    b.recallAt ??= play&&!manual(1)&&play.hold===hold?play.recall:({'Roam':95,'Crossfire':70,'Floor control':68,'Anchor':60})[hold];
+    b.execute=g.planted || !!g.action || g.time<=b.pushAt ||
         (attack.length>defense.length+1 && !!igl);
     const entries=attack.filter(p=>p.role==='entry');
     const lead=entries[0] ?? attack[0];
     const site=g.planted?roomAt(b.device):g.action?.site ?? b.target;
+    const main=Number(site===b.sites[1]);
+    const entry=play?.entries[main],cutoff=play?.entries[1-main];
     const base=b.base ?? 0;
     const flank=base+(b.sites[0]%15===3 ? 12 : 2);
     const adjacent=id=>level(id)===plan.floors.length-1?-15:15;
-    const offset=adjacent(site);
-    const overhead=site+offset;
-    const open=b.holes?.includes(Math.min(site,overhead));
+    const hatch=hatchFor(plan,site);
+    const overhead=hatch?.high ?? site;
+    const open=hatch?.open;
     const candidates=attack.filter(p=>!p.breach && !p.charging);
     // Keep the assigned player on the hatch when another operator finishes breaching.
     const cutter=candidates.find(p=>p.task==='Open hatch') ?? candidates.find(p=>p.role==='flex') ?? candidates.find(p=>p!==lead && p.role!=='support') ?? candidates[0];
     const escort=candidates.find(p=>p!==cutter && p.role==='entry') ?? candidates.find(p=>p!==cutter);
-    const split=push!=='Rush' && attack.length>=2;
+    const split=(play?push==='Vertical':push!=='Rush') && attack.length>=2;
+    const ground=candidates.filter(p=>!split||open||(p!==cutter&&p!==escort));
+    const point=ground.find(p=>p.role==='entry')??ground.find(p=>p.role!=='support')??ground[0];
+    const flankPlayer=ground.find(p=>p!==point&&p.role==='flex')??ground.find(p=>p!==point&&p.role!=='support');
     const marked=defense.find(p=>p.mark && !b.sites.includes(roomAt(p.pos)));
     const intrusion=attack.find(p=>p.mark && b.sites.includes(roomAt(p.pos)));
     for (const [s,team] of [[atk,attack],[def,defense]]) {
         const trade=b.trades[s];
         if (trade && b.elapsed>trade.until) b.trades[s]=null;
-        const roamers=team.filter(p=>p.role==='entry'||p.role==='flex');
+        const roamers=play ? [...team].sort((a,b)=>Number(['entry','flex'].includes(b.role))-Number(['entry','flex'].includes(a.role))) : team.filter(p=>p.role==='entry'||p.role==='flex');
         team.forEach((p,i)=>{
             const order=(task,dest,fast=false)=>{
                 if (p.task!==task && fast) p.pos.wait=0;
@@ -178,21 +191,37 @@ export function coordinate(g,plan) {
             if (s===atk && open && roomAt(p.pos)===overhead && attack.length>1 &&
                 (g.planted || g.action || (p===cutter && g.time>45))) return order('Vertical cover',overhead);
             if (g.planted) {
+                if(play && team.length>=3 && i===2 && g.time>24)
+                    return order(s===atk?'Watch flank':'Cut escape',s===atk?cutoff:play.angles[main],true);
                 if (s===def) return order('Retake',site,true);
                 return order('Guard device',site,true);
             }
             if (p.breach && g.time>75 && !g.action) return order('Breach',p.breach.id,!!plan.key || push==='Rush');
-            if (g.action) return order(s===atk?'Cover plant':'Deny plant',site,true);
+            if (g.action) return order(s===atk?'Cover plant':'Deny plant',play&&s===atk&&i!==0&&team.length>2?(i%2?entry:cutoff):site,true);
             const wounded=g.sides[s].find(t=>t.down>6 && near(p.pos,t.pos,180));
             if (wounded && p.role==='support' && g.time>30) return order('Rescue',roomAt(wounded.pos),true);
             if (b.trades[s]?.helper===p.slot && g.time>20) return order('Trade',trade.site,true);
             if (s===atk) {
-                if (split && p===cutter && !open && g.time>68 && (!b.execute || push==='Vertical'))
+                if (hatch && split && p===cutter && !open && g.time>68 && (!b.execute || push==='Vertical'))
                     return order('Open hatch',overhead,true);
-                if (push==='Vertical' && split && p===escort && g.time>70 && !open)
+                if (hatch && push==='Vertical' && split && p===escort && g.time>70 && level(hatch.high)===level(site))
+                    return order('Clear below',hatch.low,true);
+                if (hatch && push==='Vertical' && split && p===escort && g.time>70 && !open)
                     return order('Escort',overhead,true);
-                if (open && p===cutter && offset>0 && roomAt(p.pos)===overhead)
-                    return order('Hatch drop',site,true);
+                if (open && p===cutter && level(hatch.low)===level(site) && roomAt(p.pos)===overhead)
+                    return order('Hatch drop',hatch.low,true);
+                if (play) {
+                    if (b.execute) {
+                        if(team.length>=3 && p===flankPlayer && g.time>36)
+                            return order('Cut rotation',cutoff,true);
+                        return order(p.role==='support'?'Carry defuser':'Execute',site,true);
+                    }
+                    if(push==='Roam clear' && marked && p===point)return order('Clear roam',roomAt(marked.pos),true);
+                    if(p.role==='support')return order('Stage defuser',entry,true);
+                    if(p===point)return order('Take lane',entry,true);
+                    if(p===flankPlayer)return order('Flank',cutoff,true);
+                    return order('Trade entry',entry,push==='Rush');
+                }
                 if (b.execute) return order(p.role==='support'?'Carry defuser':'Execute',site,push==='Rush' || g.time<45);
                 if (p===lead) return order(push==='Roam clear'?'Clear roam':'Entry',
                     push==='Roam clear' && marked ? roomAt(marked.pos) : base+7,push==='Rush');
@@ -204,10 +233,22 @@ export function coordinate(g,plan) {
             if (intrusion) return order('Rotate',roomAt(intrusion.pos),true);
             if (g.time<35 || defense.length<=2) return order('Rotate',b.sites[i%2],true);
             const roaming=roamers.indexOf(p);
-            if (roaming>=0 && roaming<2 && hold==='Floor control' && g.time>68) {
-                const breached=b.holes?.find(low=>b.sites.includes(low)||b.sites.includes(low+15));
-                const guard=breached==null ? b.sites[roaming]+adjacent(b.sites[roaming]) : breached+(b.sites.includes(breached)?15:0);
+            if (roaming>=0 && roaming<2 && hold==='Floor control' && g.time>b.recallAt) {
+                const breached=plan.hatches.find(h=>h.open && [level(h.low),level(h.high)].includes(level(site)));
+                const portal=breached ?? hatchFor(plan,b.sites[roaming]);
+                const guard=portal ? (level(portal.high)===level(site)?portal.low:portal.high) : site;
                 return order(breached==null?'Floor patrol':'Contest hatch',guard,true);
+            }
+            if(play){
+                const post=roaming%2;
+                if(roaming<2 && g.time>b.recallAt){
+                    if(hold==='Roam')return order('Intercept',play.entries[post],true);
+                    if(hold==='Crossfire')return order('Crossfire',play.angles[post],true);
+                    if(hold==='Anchor' && roaming===0)return order('Deny entry',play.angles[post],true);
+                }
+                if(roaming<2 && hold!=='Anchor' && g.time<=b.recallAt && g.time>42)
+                    return order('Fall back',play.angles[post],true);
+                return order('Anchor',b.sites[post],true);
             }
             if (hold==='Roam' && roaming>=0 && roaming<2 && g.time>95)
                 return order('Roam',roaming?flank+adjacent(flank):base+6,true);
@@ -217,7 +258,6 @@ export function coordinate(g,plan) {
         });
     }
 }
-
 export function callTrade(g,side,victim,killer) {
     const b=g.board;
     const helper=g.sides[side].find(p=>p.alive && !p.stun && !p.aid && !p.charging &&

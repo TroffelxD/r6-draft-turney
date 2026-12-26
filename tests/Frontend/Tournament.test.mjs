@@ -2,7 +2,8 @@ import { playoffRounds, effectiveRating, lineup, refreshStrengths, vetoStep } fr
 import { beginLive, createLive, tick, nextRound } from '../../resources/js/liveMatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, start, veto, simulateMap } from '../../resources/js/tournament.js';
+import { advance, start, veto, simulateMap, fastForward } from '../../resources/js/tournament.js';
+import { readFileSync } from 'node:fs';
 
 test('SI veto preserves picks, joins roster with simulated strengths and starts the clock', () => {
     const team = { name:'Rival', rating:85, pool:85, roster:[{name:'Opponent'}] };
@@ -61,7 +62,7 @@ test('bracket combines completed games, live scores and pending qualification', 
 
 import { groupsByYear, groupTable, bracket } from '../../resources/js/sixInvitational.js';
 
-test('SI: all 40 replacement slots, playdays, lower bracket and BO5', () => {
+test('SI: all replacement slots, playdays, lower bracket and BO5', () => {
     for (const [year,groups] of Object.entries(groupsByYear)) {
         const teams = groups.flat().map(name=>({name,pool:85,rating:85}));
         for (const replaced of groups.flat()) {
@@ -99,6 +100,44 @@ test('SI: all 40 replacement slots, playdays, lower bracket and BO5', () => {
 });
 
 import { layout, visible, roomAt, center } from '../../resources/js/tacticalMap.js';
+const historical=JSON.parse(readFileSync(new URL('../../resources/data/si2023.json',import.meta.url)));
+test('SI 2023 rosters and full tournament without live play',()=>{
+    assert.equal(historical.teams.length,20);
+    for(const t of historical.teams){
+        assert.equal(t.roster.length,5);
+        assert.ok(t.roster.every(p=>p.name && p.siegeRating>0 && Number.isFinite(p.rating)));
+    }
+    for(const year of Object.keys(groupsByYear)){
+        const teams=groupsByYear[year].flat().map(name=>({name,pool:85,rating:85}));
+        const s=start(year==='2023'?historical:{year,teams},teams[0],true,teams[0].name);
+        fastForward(s,true);
+        assert.equal(s.history.length,66);
+        assert.equal(s.champion,s.history.at(-1).winner);
+        assert.equal(s.queue.length,0);
+        assert.equal(new Set(s.history.filter(m=>m.day).map(m=>[m.a,m.b].sort().join('/'))).size,40);
+        if(year==='2023'){
+            assert.equal(new Set(s.openers.map(p=>p[1])).size,4);
+            assert.ok(s.openers.every(([a,b])=>a[0]!==b[0]));
+        }
+    }
+});
+test('quick results retain partial vetoes, completed maps and current round scores',()=>{
+    const s=start(historical,{name:'Draft',pool:85,rating:85},true,'G2 Esports');
+    let m=s.queue[0];
+    veto(s,m.pool[0]);
+    const ban=m.bans[0];
+    fastForward(s);
+    assert.deepEqual(m.bans[0],ban);
+    assert.ok(m.scores.length>=2);
+    m=s.queue[0];
+    while(vetoStep(s)!=='Locked')veto(s,m.pool[0]);
+    const first={map:m.pool[0],left:7,right:1};
+    m.live={scores:[first],index:1,left:6,right:6,mapOver:false};
+    fastForward(s,true);
+    assert.deepEqual(m.scores[0],first);
+    assert.ok(m.scores[1].left>=6&&m.scores[1].right>=6);
+    assert.equal(s.history.length,66);
+});
 import { maps } from '../../resources/js/tournament.js';
 import { path, level, floorAt, firingLine } from '../../resources/js/mapGeometry.js';
 
@@ -149,9 +188,10 @@ test('operator swaps, breach geometry and round reset on all maps', () => {
         assert.equal(g.board.opened.length,2,map);
         const plan=layout(map,g.board.opened);
         for(const panel of plan.panels.filter(p=>p.open)){
-            assert.ok(plan.rooms[panel.id].links.includes(panel.to));
-            assert.ok(visible(plan,center(panel.id,plan),center(panel.to,plan)));
-            assert.ok(!visible(layout(map),center(panel.id,plan),center(panel.to,plan)));
+            if(!panel.exterior)assert.ok(plan.rooms[panel.id].links.includes(panel.to));
+            const a=panel.points[panel.split-1],b=panel.points[panel.split+1];
+            assert.ok(visible(plan,a,b));
+            assert.ok(!visible(layout(map),a,b));
         }
         g.left=6;
         nextRound(g);
@@ -372,9 +412,104 @@ test('nine maps: connected stairs, opaque floors and one-way hatch drops',()=>{
             assert.ok(!visible(opened,center(low,plan),center(high,plan)));
             assert.deepEqual(path(opened,high,low),[high,low]);
             assert.ok(path(opened,low,high).length>2);
-            assert.ok(!firingLine(opened,center(low,plan),center(high+1,plan)));
+            assert.ok(!firingLine(opened,center(low,plan),center(high%15===14?high-1:high+1,plan)));
         }
     }
+});
+
+test('all mapped breaches have traversable approaches and a solid closed wall',()=>{
+    for (const map of maps) {
+        const closed=layout(map);
+        assert.ok(closed.panels.some(p=>!p.vertical));
+        assert.ok(closed.panels.some(p=>p.vertical));
+        for(const panel of closed.panels){
+            const opened=layout(map,[panel.code]);
+            const a=panel.points[panel.split-1],b=panel.points[panel.split+1];
+            assert.ok(!visible(closed,a,b),map+' closed '+panel.code);
+            const points=[...panel.points,opened.rooms[panel.to]];
+            if(!panel.exterior)points.unshift(opened.rooms[panel.id]);
+            for(let j=1;j<points.length;j++){
+                assert.ok(visible(opened,points[j-1],points[j]),map+' opening '+panel.code);
+            }
+        }
+    }
+});
+
+test('36 site plans send both teams along connected lanes and change orders on the clock',()=>{
+    const keys=new Set();
+    for(const map of maps){
+        const plan=layout(map);
+        for(let i=0;i<4;i++){
+            let g=live([map]);
+            g.left=i;
+            nextRound(g);
+            const {sites,play}=g.board;
+            keys.add(map+':'+sites.join('/'));
+            assert.equal(g.board.target,sites[play.primary]);
+            for(const pair of [play.entries,play.angles]){
+                assert.notEqual(pair[0],pair[1]);
+                pair.forEach((v,j)=>assert.ok(plan.rooms[sites[j]].links.includes(v),map+' '+v));
+            }
+            const positions=g.sides.map(team=>team.map(p=>[p.pos.x,p.pos.y]));
+            move(g);
+            assert.deepEqual(g.board.calls,[play.push,play.hold]);
+            assert.equal(g.board.pushAt,play.execute);
+            assert.equal(g.board.recallAt,play.recall);
+            assert.ok(g.board.devices.some(d=>d.kind==='Wire'&&d.node===play.entries[0]));
+            assert.ok(g.sides[0].some(p=>play.entries.includes(p.pos.dest)),map+' entry '+i);
+            assert.ok(g.sides[1].some(p=>sites.includes(p.pos.dest)));
+            g=JSON.parse(JSON.stringify(g));
+            for(let step=0;step<18;step++){g.time--;move(g);}
+            for(const [s,team] of g.sides.entries()){
+                assert.ok(team.some((p,j)=>p.pos.x!==positions[s][j][0]||p.pos.y!==positions[s][j][1]),map+' movement '+s);
+            }
+            g.time=32;
+            coordinate(g,plan);
+            assert.ok(g.board.execute);
+            assert.ok(g.sides[0].some(p=>p.pos.dest===g.board.target));
+            assert.ok(g.sides[1].every(p=>sites.includes(p.pos.dest)));
+        }
+    }
+    assert.equal(keys.size,36);
+});
+
+test('post-plant cover stays on the assigned lane until the retake',()=>{
+    const g=live(['Bank']);
+    const plan=layout('Bank');
+    const b=g.board;
+    g.planted=true;
+    g.time=40;
+    b.device=center(b.target,plan);
+    const guard=g.sides[1-g.attack][2];
+    const lane=b.play.angles[b.play.primary];
+    Object.assign(guard.pos,center(lane,plan),{node:lane,route:[]});
+    move(g);
+    assert.equal(guard.task,'Cut escape');
+    assert.equal(guard.pos.x,plan.rooms[lane].x);
+    assert.equal(guard.pos.y,plan.rooms[lane].y);
+    g.time=20;
+    move(g);
+    assert.equal(guard.pos.dest,b.target);
+});
+
+test('a failed attack changes only the repeated site and respects manual overrides',()=>{
+    const g=live(['Clubhouse']);
+    const first=g.board.play;
+    g.siteHistory={[first.key]:{attackLost:true,primary:first.primary,push:first.push}};
+    g.left=4;
+    nextRound(g);
+    assert.notEqual(g.board.play.primary,first.primary);
+    assert.notEqual(g.board.play.push,first.push);
+    g.strategy=['Rush','Adaptive'];
+    move(g);
+    assert.equal(g.board.calls[0],'Rush');
+    assert.equal(g.board.pushAt,155);
+    g.strategy[0]='Controlled';
+    move(g);
+    assert.equal(g.board.pushAt,155);
+    g.left=8;
+    nextRound(g);
+    assert.deepEqual(g.board.play.primary,first.primary);
 });
 
 test('vertical play survives saving mid-stair and objective rotates across all levels',()=>{
@@ -398,7 +533,7 @@ test('vertical play survives saving mid-stair and objective rotates across all l
                 }
                 for (const p of g.sides.flat()) assert.ok(roomAt(p.pos)>=0 && roomAt(p.pos)<layout(map).rooms.length);
             }
-            assert.ok(stairs);
+            assert.ok(stairs,map+' '+f);
             assert.ok(g.board.holes.length>0,map+' level '+f);
         }
     }

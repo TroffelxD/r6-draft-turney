@@ -1,3 +1,4 @@
+import { roundPlan } from './sitePlans.js';
 import { center, layout, path, roomAt, crossing, transit, firingLine, level } from './mapGeometry.js';
 import { equip, abilities } from './operators.js';
 import { coordinate, skills } from './tactics.js';
@@ -5,7 +6,7 @@ export { center, layout, roomAt, visible, width, height } from './mapGeometry.js
 
 function position(id,side,i,plan) {
     const c = center(id,plan);
-    if (plan.blueprint) return {x:c.x+(side?5:-5),y:c.y+(i-2)*3};
+    if (plan.blueprint) return {x:c.x+(side?4:-4),y:c.y+(i-2)*2};
     return {x:c.x + (side ? 31 : -31), y:c.y + (i-2)*19};
 }
 
@@ -14,9 +15,10 @@ export function deploy(g) {
     const flip = (plan.variant+g.round)%2;
     const pair=plan.pairs[(g.round-1+g.index)%plan.pairs.length];
     const sites=[pair[0],pair[2]];
-    const target = sites[(g.round+Math.floor(plan.variant/2))%2];
+    const play=roundPlan(g,sites);
+    const target = sites[play?.primary ?? (g.round+Math.floor(plan.variant/2))%2];
     const base=level(target)*15;
-    g.board = {base,sites,target,device:null,shot:null,elapsed:0,holes:[]};
+    g.board = {geometryVersion:2,base,sites,target,play,device:null,shot:null,elapsed:0,holes:[]};
     if (g.planted) g.board.device = center(target,plan);
     g.sides.forEach((side,s)=>side.forEach((p,i)=>{
         const attack = s===g.attack;
@@ -77,25 +79,27 @@ export function move(g) {
     if (board.shot && ++board.shot.age>5) board.shot=null;
     g.sides.forEach((side,s)=>side.forEach((p,i)=>{
         if (!p.alive || (g.action?.side===s && g.action?.index===i)) return;
-        if (p.stun || p.charging || p.aid) { p.cut=0; return; }
+        if (p.stun || p.charging || p.aid || p.breach?.exterior) { p.cut=0; return; }
         const pos = p.pos;
         if (p.task==='Open hatch' && pos.node===pos.dest && !pos.route.length) {
-            const low=Math.min(board.target,pos.node);
+            const hatch=plan.hatches.find(h=>h.high===pos.node);
+            if(!hatch)return;
+            const low=hatch.low;
             if (!board.holes.includes(low)) {
                 p.cut=(p.cut||0)+1;
                 if (p.cut>=5) {
                     board.holes.push(low);
                     plan=layout(g.maps[g.index].map,board.opened,board.holes);
-                    g.log.unshift({text:p.name+' · Hatch open · '+plan.floors[level(low+15)]+' ↓ '+plan.floors[level(low)],side:s,time:g.time,planted:g.planted});
+                    g.log.unshift({text:p.name+' · Hatch open · '+plan.floors[level(hatch.high)]+' ↓ '+plan.floors[level(low)],side:s,time:g.time,planted:g.planted});
                     p.cut=0;
                 }
                 return;
             }
         } else p.cut=0;
-        if (g.planted && s!==g.attack && pos.node===pos.dest && !pos.route.length) {
+        if (g.planted && s!==g.attack && pos.node===pos.dest && pos.node===roomAt(board.device) && !pos.route.length) {
             const dx=board.device.x-pos.x, dy=board.device.y-pos.y;
             const distance=Math.hypot(dx,dy);
-            if (distance>26) {
+            if (distance>26 && (!plan.clear || plan.clear(pos,board.device))) {
                 pos.x+=dx/distance*16;
                 pos.y+=dy/distance*16;
                 pos.angle=Math.atan2(dy,dx)*180/Math.PI;
@@ -113,7 +117,7 @@ export function move(g) {
 }
 
 export function eligible(g,p) {
-    if (!p.alive || p.stun || p.charging || p.aid) return false;
+    if (!p.alive || p.stun || p.charging || p.aid || p.breach) return false;
     if (!g.planted) return g.board.sites.includes(roomAt(p.pos)) && !p.pos.route.length;
     const d = g.board.device;
     return roomAt(p.pos)===roomAt(d) && Math.hypot(p.pos.x-d.x,p.pos.y-d.y)<30;

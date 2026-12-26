@@ -2,7 +2,6 @@ import {floorLayout,nearestFloorRoom} from './floorPlans.js';
 // Geometry IDs must remain stable when veto order or competition pools change.
 const variants=['Bank','Border','Chalet','Clubhouse','Consulate','Kafe','Lair','Nighthaven Labs','Skyscraper','Fortress','Villa'];
 import { profile } from './mapProfiles.js';
-import { bankLayout,nearestBankRoom } from './bank.js';
 
 const names = ['Gate','Office','Archives','Storage','Lab','Lobby','Hall','Atrium','Control','Server','Yard','Lounge','Gallery','Studio','Vault'];
 const plans = new Map();
@@ -10,7 +9,7 @@ export const width = 164, height = 132, gap = 24;
 export const stride = 660;
 export const level = id=>Math.floor(id/15);
 export const floorAt = p=>Math.floor(p.y/stride);
-export const roomAt = p => p.x>=2000 ? nearestFloorRoom(p) : p.x>=1000 ? nearestBankRoom(p) : floorAt(p)*15 + Math.floor(p.y%stride / height) * 5 + Math.floor(p.x / width);
+export const roomAt = p => p.x>=2000 ? nearestFloorRoom(p) : floorAt(p)*15 + Math.floor(p.y%stride / height) * 5 + Math.floor(p.x / width);
 export const center = (id,plan) => plan?.blueprint ? {x:plan.rooms[id].x,y:plan.rooms[id].y} :
     ({x: (id % 5 + .5) * width, y: level(id)*stride+(Math.floor(id%15 / 5) + .5) * height});
 
@@ -24,12 +23,6 @@ export function layout(map, opened = [], holes = []) {
         if(plans.size>100)plans.clear();
         plans.set(key,uploaded);
         return uploaded;
-    }
-    if (map==='Bank') {
-        const bank=bankLayout({floors,pairs,url},opened,holes);
-        if (plans.size>300) plans.clear();
-        plans.set(key,bank);
-        return bank;
     }
     const rooms = floors.flatMap((label,f)=>names.map((name,i) => {
         const id=f*15+i;
@@ -95,6 +88,17 @@ export function visible(plan,a,b) {
         const start = vertical ? w.y1 : w.x1, end = vertical ? w.y2 : w.x2;
         return point>=Math.min(start,end) && point<=Math.max(start,end);
     });
+}
+
+export function hatchFor(plan,site) {
+    const target=plan.rooms[site];
+    const distance=h=>{
+        const above=level(h.low)===level(site);
+        const r=plan.rooms[above?h.low:h.high];
+        return Math.hypot(target.x-r.x,target.y-r.y)+(above?0:800);
+    };
+    return plan.hatches.filter(h=>level(h.low)===level(site)||level(h.high)===level(site))
+        .sort((a,b)=>distance(a)-distance(b))[0];
 }
 
 export function firingLine(plan,a,b) {

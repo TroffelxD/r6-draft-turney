@@ -58,6 +58,13 @@ class TournamentController extends Controller
                 ])->values(),
             ])->sortByDesc('year')->values();
 
+        // Historical opponents only. Keep the active draft pool unchanged.
+        $events->push(json_decode(
+            file_get_contents(resource_path('data/si2023.json')),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        ));
+
         return response()->json([
             'players' => $players,
             'coach' => ['origin' => $this->origin($coach->eventTeam), 'name' => $coach->coach->nickname, 'rating' => $coach->overall_rating ?? 85],

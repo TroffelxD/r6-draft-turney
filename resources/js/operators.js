@@ -1,3 +1,4 @@
+import {hatchFor} from './mapGeometry.js';
 import { center, layout, path, roomAt, visible, level, crossing, transit } from './mapGeometry.js';
 
 export const kits = [
@@ -58,10 +59,15 @@ export function equip(g,fresh=false) {
     const b=g.board;
     const plan=layout(g.maps[g.index].map);
     const base=b.base ?? 0;
-    const [soft,hard]=plan.panels.filter(p=>p.vertical && level(p.id)===level(base));
+    const target=plan.rooms[b.target];
+    const distance=p=>Math.hypot(p.x-target.x,p.y-target.y);
+    const [soft,inside]=plan.panels.filter(p=>!p.exterior && (plan.key||p.vertical) && level(p.id)===level(base))
+        .sort((a,b)=>plan.key?distance(a)-distance(b):0);
+    const hard=plan.panels.filter(p=>p.exterior && level(p.id)===level(base) && distance(p)<175)
+        .sort((a,b)=>distance(a)-distance(b))[0] ?? inside;
     Object.assign(b,{opened:[], reinforced:hard.code, smoke:null, flash:null,
-        jammer:{...center(base+8,plan),off:0}, camera:{...center(base+7,plan),charges:3},
-        trap:{...center(base+6,plan)}, interrupted:false, pulse:false, smoked:false, drones:[]});
+        jammer:{...center(b.play?.angles[0]??base+8,plan),off:0}, camera:{...center(b.play?.angles[1]??base+7,plan),charges:3},
+        trap:{...center(b.play?.entries[1]??base+6,plan)}, interrupted:false, pulse:false, smoked:false, drones:[]});
     g.sides.forEach((side,s)=>{
         const type=Number(s!==g.attack);
         const rotation=s===1 ? ((g.round-1)*5+g.index*3)%kits[type].length : 0;
@@ -71,9 +77,15 @@ export function equip(g,fresh=false) {
             if (!fresh || type || !['Flint','Alloy'].includes(p.op)) return;
             const panel=p.op==='Flint'?soft:hard;
             p.breach={id:panel.id,to:panel.to,code:panel.code};
+            if(panel.exterior){
+                p.breach.approach=[panel.points[0]];
+                p.breach.exterior=true;
+                Object.assign(p.pos,panel.points[0],{node:panel.id,dest:panel.id,wait:0});
+                return;
+            }
             const node=base+(panel.id%15<5?0:10);
             Object.assign(p.pos,center(node,plan),{node,dest:panel.id,wait:2+i});
-            p.pos.y+=(i-2)*(plan.blueprint?3:18);
+            p.pos.y+=(i-2)*(plan.blueprint?2:18);
         });
     });
     const has=name=>g.sides[1-g.attack].some(p=>p.op===name);
@@ -84,7 +96,8 @@ export function equip(g,fresh=false) {
     if (!g.planted) {
         for (const [i,node] of [base+5,base+(b.sites[0]%15===3?0:10)].entries()) {
             if (i && !g.sides[g.attack].some(p=>p.op==='Pika')) continue;
-            b.drones.push({...center(node,plan),node,goal:i?b.target+(base+15>=plan.rooms.length?-15:15):b.sites[1],route:[],jammed:false,alive:true,delay:i*8});
+            const goal=i?(hatchFor(plan,b.target)?.high??b.target):(b.play?.entries[b.play.primary]??b.sites[1]);
+            b.drones.push({...center(node,plan),node,goal,route:[],jammed:false,alive:true,delay:i*8});
         }
     }
 }
@@ -155,8 +168,23 @@ export function abilities(g) {
         }
         if (!p.breach || p.stun || p.aid) continue;
         if (p.charging && p.breach.code===b.reinforced && b.lockUntil>b.elapsed && !b.devices?.some(d=>d.kind==='Lock' && (d.off || d.spent))) continue;
-        if (g.planted || g.time<=75) { p.charging=0; p.breach=null; continue; }
+        if (!p.breach.exterior && (g.planted || g.time<=75)) {
+            if(p.breach.approach) {
+                const path=p.breach.approach;
+                p.pos.route=path.slice(0,path.length-p.pos.route.length).reverse();
+            }
+            p.charging=0; p.breach=null; continue;
+        }
         if (p.pos.node!==p.breach.id || p.pos.route.length) continue;
+        const plan=layout(g.maps[g.index].map,b.opened,b.holes);
+        const panel=plan.panels.find(w=>w.code===p.breach.code);
+        if(panel?.points && !p.breach.approach){
+            const approach=[center(panel.id,plan),...panel.points.slice(0,panel.split)];
+            p.breach.approach=approach;
+            p.pos.route=approach.slice();
+            p.pos.wait=0;
+            continue;
+        }
         if (!p.charging) {
             p.charging=p.breach.code===b.reinforced?6:3;
             report(g,p.op+' · Charge placed',atk);
@@ -165,6 +193,7 @@ export function abilities(g) {
             b.lastBreacher=p.slot;
             b.flash={code:p.breach.code,left:6};
             p.pos.dest=p.breach.to;
+            if(panel?.points) p.pos.route=[...panel.points.slice(panel.split),{...center(panel.to,plan),node:panel.to}];
             p.pos.wait=0;
             p.breach=null;
             report(g,p.op+' · Wall opened',atk);

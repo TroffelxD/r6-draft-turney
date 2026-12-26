@@ -84,7 +84,7 @@ export function start(event, team, groupBo3 = false, replaced = null) {
         strengths: Object.fromEntries(maps.map(m => [m, Math.round(+t.rating + (t.pool - 85) * .15 + Math.random() * 12 - 6)])),
     }));
     if (replaced) {
-        const run = { si:true, replaced, name:event.name, teams, groupBo3:true,
+        const run = { si:true, replaced, year:event.year, name:event.name, teams, groupBo3:true,
             ...schedule(event.year,teams,replaced), history:[], playoff:false, winners:[], champion:null };
         advance(run);
         return run;
@@ -162,8 +162,7 @@ function nextRound(s) {
     }
 }
 
-export function simulateMap(chance) {
-    let left = 0, right = 0;
+export function simulateMap(chance, left=0, right=0) {
     while (Math.max(left, right) < 7 || (Math.abs(left - right) < 2 && Math.max(left, right) < 8)) {
         if (Math.random() < chance) left++;
         else right++;
@@ -197,26 +196,42 @@ export function veto(s, map) {
     if (match.picks && match.pool.length === 1) match.pool.unshift(...match.picks);
 }
 
+function autoVeto(s) {
+    const match=s.queue[0];
+    while (vetoStep(s)!=='Locked') {
+        const edge = m => (vetoStep(s) === 'Pick' ? -1 : 1) *
+            (s.teams[match.a].strengths[m] - s.teams[match.b].strengths[m]);
+        veto(s, match.pool.reduce((worst, m) => edge(m) < edge(worst) ? m : worst));
+    }
+}
+
+export function fastForward(s,all=false) {
+    while (s.champion===null) {
+        autoVeto(s);
+        advance(s);
+        if(!all)return;
+    }
+}
+
 function play(s, liveScores) {
     const target = Math.ceil(seriesSize(s) / 2);
     const match = s.queue.shift();
     const a = s.teams[match.a], b = s.teams[match.b];
-    match.scores = [];
-    let left = 0, right = 0;
-    for (const map of liveScores ? [] : match.pool) {
+    const live=match.live;
+    match.scores = [...(liveScores ?? live?.scores ?? [])];
+    let left = match.scores.filter(score=>score.left>score.right).length;
+    let right = match.scores.length-left;
+    for (const map of match.pool.slice(match.scores.length)) {
+        if (Math.max(left,right)>=target)break;
         const chance = 1 / (1 + Math.exp((b.strengths[map] - a.strengths[map]) / 34));
-        const score = simulateMap(chance);
+        const resume=live && !live.mapOver && live.index===match.scores.length;
+        const score = resume ? simulateMap(chance,live.left,live.right) : simulateMap(chance);
         match.scores.push({ map, ...score });
         if (score.left > score.right) left++;
         else right++;
         if (Math.max(left, right) === target) break;
     }
-    if (liveScores) {
-        match.scores = liveScores;
-        left = liveScores.filter(score => score.left > score.right).length;
-        right = liveScores.length - left;
-        delete match.live;
-    }
+    delete match.live;
     match.winner = left > right ? match.a : match.b;
     if (s.playoff) s.winners.push(match.winner);
     else {
@@ -242,11 +257,7 @@ export function advance(s, liveScores) {
         match.pool = [...maps];
         match.bans = [];
         if (match.a === 0) return;
-        while (vetoStep(s) !== 'Locked') {
-            const edge = m => (vetoStep(s) === 'Pick' ? -1 : 1) *
-                (s.teams[match.a].strengths[m] - s.teams[match.b].strengths[m]);
-            veto(s, match.pool.reduce((worst, m) => edge(m) < edge(worst) ? m : worst));
-        }
+        autoVeto(s);
         play(s);
     }
 }

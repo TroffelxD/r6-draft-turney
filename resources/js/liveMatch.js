@@ -55,6 +55,11 @@ export function nextRound(g) {
 }
 
 function award(g, side, reason) {
+    const {play,calls}=g.board;
+    if(play && calls){
+        g.siteHistory ??= {};
+        g.siteHistory[play.key]={attackLost:side!==g.attack,primary:play.primary,push:calls[0],hold:calls[1]};
+    }
     g.lastCalls=g.board.calls;
     g.lastWinner=side;
     g.result = (side === 0 ? 'Round won' : 'Round lost') + ' · ' + reason;
