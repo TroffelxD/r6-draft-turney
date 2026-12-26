@@ -4,6 +4,8 @@ import SiBoard from './SiBoard.vue';
 import { groupsByYear } from '../sixInvitational';
 import PlayoffBracket from './PlayoffBracket.vue';
 import LiveMatch from './LiveMatch.vue';
+import { kits, assignments, swap } from '../operators';
+import { strategies, explanations } from '../tactics';
 import { beginLive } from '../liveMatch';
 import { refreshStrengths, advance, lineup, standings, start, veto, maps, seriesSize, vetoStep } from '../tournament';
 
@@ -32,6 +34,17 @@ const key = 'r6:tournament:v1:' + props.draftId;
 const match = computed(() => run.value?.queue[0]);
 const opponent = computed(() => run.value?.teams[match.value?.b]);
 const choice = ref(null);
+function setStrategy(type,value) {
+    match.value.strategy ??= ['Adaptive','Adaptive'];
+    match.value.strategy[type]=value;
+}
+function selectOperator(type,index,name) {
+    match.value.loadout ??= kits.map((_,s)=>assignments(data.value.players,s));
+    swap(match.value.loadout[type],index,name);
+}
+function operator(type,index) {
+    return (match.value.loadout?.[type] ?? assignments(data.value.players,type))[index];
+}
 const step = computed(() => vetoStep(run.value));
 const ready = computed(() => step.value === 'Locked');
 function status(map) {
@@ -91,6 +104,7 @@ load();
         <div class="mx-auto max-w-6xl px-5 py-10">
             <header class="mb-8 flex items-center justify-between border-b border-zinc-800 pb-5">
                 <strong class="text-xs tracking-[.25em] text-emerald-400">R6 / TOURNAMENT</strong>
+                <a class="text-sm text-cyan-300 hover:underline" :href="'/draft?maps='+encodeURIComponent(choice ?? match?.live?.maps[match.live.index]?.map ?? '')+'&tournament='+encodeURIComponent(props.draftId)" target="_blank" rel="noopener noreferrer">Map pool ↗</a>
                 <a class="text-sm text-zinc-300 hover:text-white" href="/draft">New draft ↗</a>
             </header>
             <p v-if="warning" class="text-amber-300">{{ warning }}</p>
@@ -149,6 +163,7 @@ load();
                     </p>
                     <LiveMatch v-if="match?.live" :game="match.live" :opponent="opponent.name" @finish="advance(run, match.live.scores)" />
                     <template v-else-if="match">
+                        <p v-if="match.poolChanged" class="mb-3 text-sm text-amber-300">Pool updated. This veto restarted because a previously selected map was removed.</p>
                         <p class="text-xs font-bold uppercase tracking-widest text-emerald-400">{{ match.stage }} · {{ 'BO' + seriesSize(run) }}</p>
                         <h2 class="my-4 flex flex-wrap items-center gap-3 text-2xl font-black">
                             Your draft <span class="text-zinc-500">vs</span>
@@ -176,6 +191,27 @@ load();
                             <div v-for="(map,i) in match.pool" :key="map" class="mt-3 flex items-center justify-between rounded-xl bg-zinc-900 p-4">
                                 <strong>{{ i+1 }} · {{ map }}</strong>
                                 <span class="text-sm text-emerald-300">{{ match.picks ? status(map) : 'Map ' + (i+1) }}</span>
+                            </div>
+                            <h3 class="mt-6 font-black">Operator lineup</h3>
+                            <p class="mb-3 text-sm text-zinc-400">Pick five of twelve per side. Selecting a teammate's operator swaps them. Adaptive changes tactics after a lost round.</p>
+                            <div class="grid gap-4 md:grid-cols-2">
+                                <section v-for="(kit,type) in kits" :key="type" class="rounded-xl bg-zinc-950/70 p-4">
+                                    <h4 class="mb-2 text-xs font-black uppercase tracking-widest" :class="type?'text-sky-300':'text-amber-300'">{{ type?'Defense':'Attack' }}</h4>
+                                    <label class="mb-3 flex items-center justify-between text-sm">Game plan
+                                        <select class="rounded-lg bg-zinc-800 px-3 py-2" :value="match.strategy?.[type] ?? 'Adaptive'" @change="setStrategy(type,$event.target.value)">
+                                            <option v-for="name in strategies[type]" :key="name">{{ name }}</option>
+                                        </select>
+                                    </label>
+                                    <p class="mb-3 text-xs text-zinc-400">{{ explanations[match.strategy?.[type] ?? 'Adaptive'] }}</p>
+                                    <label v-for="(player,i) in data.players" :key="i" class="block border-t border-zinc-800 py-2">
+                                        <span class="flex items-center justify-between gap-2 text-sm">{{ player.name }}
+                                            <select :value="operator(type,i)" :aria-label="player.name+(type?' defense':' attack')" class="rounded-lg bg-zinc-800 px-3 py-1 font-bold" @change="selectOperator(type,i,$event.target.value)">
+                                                <option v-for="op in kit" :key="op[0]">{{ op[0] }}</option>
+                                            </select>
+                                        </span>
+                                        <small class="mt-1 block text-zinc-400">{{ kit.find(op=>op[0]===operator(type,i))?.[2] }}</small>
+                                    </label>
+                                </section>
                             </div>
                             <button class="mt-5 w-full rounded-xl bg-emerald-400 px-6 py-3 font-black text-black" @click="beginLive(run,data)">Start live match →</button>
                         </div>

@@ -98,7 +98,328 @@ test('SI: all 40 replacement slots, playdays, lower bracket and BO5', () => {
     }
 });
 
-function live(pool = ['Bank']) {
+import { layout, visible, roomAt, center } from '../../resources/js/tacticalMap.js';
+import { maps } from '../../resources/js/tournament.js';
+import { path, level, floorAt, firingLine } from '../../resources/js/mapGeometry.js';
+
+test('movement and combat respect doors on every schematic', () => {
+    for (const map of maps) {
+        const plan = layout(map);
+        for (const r of plan.rooms) {
+            if(plan.blueprint) {
+                for(const id of r.links.filter(id=>Math.floor(id/15)===Math.floor(r.id/15))) {
+                    const pts=[r,...plan.via[r.id+'-'+id],plan.rooms[id]];
+                    for(let i=1;i<pts.length;i++) assert.ok(visible(plan,pts[i-1],pts[i]),map+" "+r.id+"-"+id);
+                }
+                continue;
+            }
+            for (const id of [r.id+1,r.id+5]) {
+                if (id>=15 || id===r.id+1 && id%5===0) continue;
+                assert.equal(visible(plan,r,plan.rooms[id]),r.links.includes(id));
+            }
+        }
+        const g = live([map]);
+        while (!g.result) {
+            const before = g.sides.flat().map(p=>({...p.pos}));
+            tick(g);
+            const current = layout(map,g.board.opened,g.board.holes);
+            g.sides.flat().forEach((p,i)=>{
+                if (floorAt(before[i])===floorAt(p.pos)) assert.ok(visible(current,before[i],p.pos));
+                else assert.ok(current.rooms[roomAt(before[i])].links.includes(roomAt(p.pos)));
+            });
+            if (g.action && !g.planted) assert.ok(g.board.sites.includes(roomAt(g.sides[g.action.side][g.action.index].pos)));
+            const shot = g.board.shot;
+            if (shot) assert.ok(firingLine(current,{x:shot.x1,y:shot.y1},{x:shot.x2,y:shot.y2}));
+        }
+    }
+});
+
+import { abilities, assignments, swap } from '../../resources/js/operators.js';
+import { move } from '../../resources/js/tacticalMap.js';
+
+test('operator swaps, breach geometry and round reset on all maps', () => {
+    for (const map of maps) {
+        const g=live([map]);
+        g.loadout=g.sides.map((side,i)=>assignments(side,i));
+        swap(g.loadout[0],0,g.loadout[0][1]);
+        nextRound(g);
+        assert.equal(g.sides[0][0].op,g.loadout[0][0]);
+        assert.equal(new Set(g.sides.flat().map(p=>p.op)).size,10);
+        for(let i=0;i<100;i++) move(g);
+        assert.equal(g.board.opened.length,2,map);
+        const plan=layout(map,g.board.opened);
+        for(const panel of plan.panels.filter(p=>p.open)){
+            assert.ok(plan.rooms[panel.id].links.includes(panel.to));
+            assert.ok(visible(plan,center(panel.id,plan),center(panel.to,plan)));
+            assert.ok(!visible(layout(map),center(panel.id,plan),center(panel.to,plan)));
+        }
+        g.left=6;
+        nextRound(g);
+        assert.equal(g.attack,1);
+        assert.equal(g.board.opened.length,0);
+        assert.equal(g.sides[0][0].op,g.loadout[1][0]);
+    }
+});
+
+test('drones spot, jammer blocks, Relay suppresses and Briar cancels plants', () => {
+    const g=live();
+    const d=g.board.drones[0];
+    g.board.elapsed=3;
+    const target=g.sides[1][0];
+    Object.assign(target.pos,center(5));
+    abilities(g);
+    assert.ok(target.mark);
+    Object.assign(d,center(8),{alive:true});
+    abilities(g);
+    assert.ok(d.jammed && g.board.jammer.off);
+    const briar=g.sides[1].find(p=>p.op==='Briar');
+    Object.assign(briar.pos,center(g.board.target));
+    g.action={index:0,side:0,site:g.board.target,remaining:4};
+    abilities(g);
+    assert.equal(g.action,null);
+    assert.equal(g.sides[0][0].stun,3);
+});
+
+test('trap slows movement, smoke hides a plant, equipment survives reload', () => {
+    const g=live();
+    const [runner] = g.sides[0];
+    Object.assign(runner.pos,center(6));
+    abilities(g);
+    assert.equal(runner.stun,5);
+    assert.equal(g.board.trap,null);
+    const vela=g.sides[0].find(p=>p.op==='Vela');
+    Object.assign(vela.pos,center(g.board.target));
+    g.board.interrupted=true;
+    g.action={index:1,side:0,site:g.board.target,remaining:7};
+    abilities(g);
+    assert.equal(g.board.smoke.site,g.board.target);
+    const saved=JSON.parse(JSON.stringify(g));
+    tick(saved);
+    assert.equal(saved.board.smoke.left,5);
+    assert.equal(saved.sides[0][0].stun,3);
+});
+
+import { damage, gadgets, launch, medical } from '../../resources/js/combat.js';
+
+test('DBNO, interrupted aid, revive, medkit and second knock', () => {
+    const g=live(), [a]=g.sides[0], [b,c,...rest]=g.sides[1];
+    rest.forEach(p=>Object.assign(p.pos,center(0)));
+    Object.assign(c.pos,center(9));
+    Object.assign(b.pos,center(9));
+    b.medkit=false;
+    c.medkit=true;
+    damage(g,0,a,b,130,'test');
+    assert.equal(b.down,24);
+    medical(g);
+    assert.ok(c.aid.revive);
+    damage(g,0,a,c,10,'test');
+    assert.equal(c.aid,null);
+    for(let i=0;i<5;i++) medical(g);
+    assert.equal(b.hp,35);
+    assert.equal(a.kills,0);
+    for(let i=0;i<3;i++) medical(g);
+    assert.equal(b.hp,75);
+    assert.equal(c.medkit,false);
+    damage(g,0,a,b,100,'test');
+    assert.equal(a.kills,1);
+    assert.equal(b.down,0);
+    damage(g,0,a,c,1,'test',true);
+    assert.equal(c.down,0);
+    assert.equal(a.kills,2);
+});
+
+test('last survivor falling resolves DBNO and credits each kill once',()=>{
+    const g=live(), a=g.sides[0][0];
+    for (const p of g.sides[1]) damage(g,0,a,p,150,'test');
+    assert.equal(a.kills,5);
+    assert.ok(g.sides[1].every(p=>!p.down && p.deaths===1));
+    tick(g);
+    assert.equal(g.left,1);
+});
+
+test('ADS blocks frag, EMP allows hits, solid walls shield victims',()=>{
+    for (const emp of [true,false]) {
+        const g=live(), [a,b]=g.sides[0], victim=g.sides[1][0];
+        const device=g.board.devices[0];
+        Object.assign(a.pos,center(7));
+        Object.assign(b.pos,center(7));
+        Object.assign(victim.pos,center(8));
+        if(emp) {
+            launch(g,0,b,'EMP',device);
+            gadgets(g); gadgets(g);
+            assert.ok(device.off);
+        }
+        launch(g,0,a,'Frag',device);
+        gadgets(g); gadgets(g);
+        assert.equal(victim.hp,victim.maxHp-(emp?90:0));
+    }
+    const g=live(), victim=g.sides[1][0];
+    Object.assign(victim.pos,{x:175,y:65});
+    launch(g,0,g.sides[0][0],'Frag',{x:155,y:65});
+    gadgets(g); gadgets(g);
+    assert.equal(victim.hp,victim.maxHp);
+});
+
+import { kits } from '../../resources/js/operators.js';
+import { coordinate, skills, callTrade, tradeSide, strategies } from '../../resources/js/tactics.js';
+
+test('all 24 operators can replace or swap a pick, then play both sides after reload',()=>{
+    assert.equal(new Set(kits.flat().map(k=>k[0])).size,24);
+    for(let i=0;i<12;i++){
+        const g=live();
+        g.loadout=kits.map(kit=>kit.slice(0,5).map(k=>k[0]));
+        kits.forEach((kit,type)=>swap(g.loadout[type],0,kit[i][0]));
+        nextRound(g);
+        assert.equal(g.sides[0][0].op,kits[0][i][0]);
+        const restored=JSON.parse(JSON.stringify(g));
+        restored.left=6;
+        nextRound(restored);
+        assert.equal(restored.sides[0][0].op,kits[1][i][0]);
+        assert.equal(new Set(restored.sides[0].map(p=>p.op)).size,5);
+        for(let t=0;t<20 && !restored.result;t++) tick(restored);
+    }
+});
+
+test('game plans, pivot on intel and trade window use the actual round state',()=>{
+    const plan=layout('Practice');
+    for (const push of strategies[0].slice(1)) {
+        const g=live();
+        g.strategy=[push,'Anchor'];
+        const [lead,helper,igl]=g.sides[0];
+        lead.role=helper.role='entry';
+        igl.role='igl';
+        g.time=130;
+        coordinate(g,plan);
+        assert.equal(g.board.calls[0],push);
+        assert.equal(g.board.execute,push==='Rush');
+        const site=g.board.target;
+        for(const p of g.sides[1].slice(0,2)) {
+            Object.assign(p.pos,center(site));
+            p.mark=6;
+        }
+        coordinate(g,plan);
+        assert.notEqual(g.board.target,site);
+        const killer=g.sides[1][0];
+        lead.alive=false;
+        Object.assign(helper.pos,lead.pos);
+        callTrade(g,0,lead,killer);
+        assert.equal(tradeSide(g,[helper,killer]),0);
+        g.board.elapsed+=7;
+        assert.equal(tradeSide(g,[helper,killer]),-1);
+    }
+});
+
+test('operator-specific gadgets require their owners and are consumed',()=>{
+    const g=live();
+    g.loadout=[['Sprint','Glint','Mender','Hush','Pulseway'],['Vale','Kite','Veil','Pylon','Slate']];
+    g.left=6;
+    nextRound(g);
+    const plan=layout('Practice');
+    assert.equal(g.board.trap,null);
+    assert.equal(g.board.camera.charges,0);
+    assert.equal(g.board.reinforced,null);
+    const [vale,kite,veil,pylon]=g.sides[0];
+    g.board.elapsed=1;
+    const drone=g.board.drones[0];
+    Object.assign(drone,{launched:true},center(kite.pos.node));
+    veil.mark=10;
+    pylon.hurt=1;
+    g.board.devices[0].spent=true;
+    const hp=vale.hp;
+    skills(g,plan);
+    assert.equal(vale.hp,hp+15);
+    assert.ok(drone.hacked);
+    assert.equal(veil.mark,0);
+    assert.ok(g.board.field);
+    assert.equal(g.board.devices.filter(d=>d.kind==='ADS').length,2);
+    skills(g,plan);
+    assert.equal(vale.hp,hp+15);
+    g.left=0;
+    nextRound(g);
+    g.board.elapsed=1;
+    const [sprint,glint,mender,hush]=g.sides[0];
+    sprint.hp-=40;
+    Object.assign(mender.pos,center(sprint.pos.node));
+    Object.assign(hush.pos,center(6));
+    glint.stun=5;
+    skills(g,plan);
+    assert.equal(glint.stun,0);
+    assert.ok(sprint.boost);
+    assert.equal(sprint.hp,sprint.maxHp-8);
+    assert.ok(g.board.devices.some(d=>d.spent));
+});
+
+test('nine maps: connected stairs, opaque floors and one-way hatch drops',()=>{
+    for (const map of maps) {
+        const plan=layout(map);
+        assert.equal(plan.rooms.length,['Bank','Kafe'].includes(map)?60:['Border','Fortress'].includes(map)?30:45);
+        assert.equal(plan.pairs.length,4);
+        if (map==='Kafe') assert.deepEqual(plan.floors,['1F','2F','3F','Roof']);
+        for(const room of plan.rooms) {
+            assert.equal(roomAt(center(room.id,plan)),room.id);
+            assert.ok(path(plan,0,room.id)?.length);
+            assert.ok(path(plan,room.id,0)?.length);
+        }
+        for (const {low,high} of plan.stairs) {
+            assert.deepEqual(path(plan,low,high),[low,high]);
+            assert.deepEqual(path(plan,high,low),[high,low]);
+            assert.ok(!firingLine(plan,center(low,plan),center(high,plan)));
+        }
+        for(const {low,high} of plan.hatches) {
+            const opened=layout(map,[],[low]);
+            assert.ok(!firingLine(plan,center(low,plan),center(high,plan)));
+            assert.ok(firingLine(opened,center(low,plan),center(high,plan)));
+            assert.ok(!visible(opened,center(low,plan),center(high,plan)));
+            assert.deepEqual(path(opened,high,low),[high,low]);
+            assert.ok(path(opened,low,high).length>2);
+            assert.ok(!firingLine(opened,center(low,plan),center(high+1,plan)));
+        }
+    }
+});
+
+test('vertical play survives saving mid-stair and objective rotates across all levels',()=>{
+    for (const map of maps) {
+        let g=live([map]);
+        g.strategy=['Vertical','Floor control'];
+        for(let f=0;f<4;f++) {
+            g.left=f;
+            nextRound(g);
+            const pair=layout(map).pairs[f];
+            assert.deepEqual(g.board.sites,[pair[0],pair[2]]);
+            assert.ok(g.board.sites.every(id=>id<layout(map).rooms.length));
+            assert.equal(g.board.holes.length,0);
+            let stairs=false;
+            for(let i=0;i<100;i++) {
+                g.time--;
+                move(g);
+                if (!stairs && g.sides.flat().some(p=>p.pos.route[0]?.transfer)) {
+                    stairs=true;
+                    g=JSON.parse(JSON.stringify(g));
+                }
+                for (const p of g.sides.flat()) assert.ok(roomAt(p.pos)>=0 && roomAt(p.pos)<layout(map).rooms.length);
+            }
+            assert.ok(stairs);
+            assert.ok(g.board.holes.length>0,map+' level '+f);
+        }
+    }
+});
+
+import { updatePool } from '../../resources/js/tournament.js';
+
+test('active pool and saved veto migration preserve live maps',()=>{
+    assert.deepEqual(maps,['Clubhouse','Chalet','Bank','Fortress','Border','Lair','Nighthaven Labs','Villa','Kafe']);
+    const active={pool:['Skyscraper'],live:{time:55}};
+    const pending={pool:['Villa','Kafe'],bans:[['Bank','Consulate']]};
+    const saved={teams:[{rating:85,strengths:{Skyscraper:88}}],queue:[active,pending]};
+    updatePool(saved);
+    assert.deepEqual(active.pool,['Skyscraper']);
+    assert.equal(active.live.time,55);
+    assert.deepEqual(pending.pool,maps);
+    assert.equal(saved.teams[0].strengths.Fortress,85);
+    assert.equal(saved.teams[0].strengths.Villa,85);
+});
+
+function live(pool = ['Practice']) {
     const strengths = Object.fromEntries(pool.map(m => [m, 85]));
     return createLive(pool, [], {strengths}, strengths);
 }
@@ -115,6 +436,9 @@ test('timer, overtime plant, post-plant wipe and disable', () => {
     tick(g);
     assert.equal(g.time, 45);
     g.sides[0].forEach(p => p.alive = false);
+    const guard = g.sides[1-g.attack][0];
+    const site = roomAt(g.board.device);
+    Object.assign(guard.pos,center(site),{node:site,route:[]});
     for(let i=0;i<8;i++) tick(g);
     assert.equal(g.right, 2);
     nextRound(g);

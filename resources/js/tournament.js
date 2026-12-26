@@ -1,6 +1,25 @@
 import { schedule, nextStage } from './sixInvitational.js';
 
-export const maps = ['Bank', 'Border', 'Chalet', 'Clubhouse', 'Consulate', 'Kafe', 'Lair', 'Nighthaven Labs', 'Skyscraper'];
+export const maps = ['Clubhouse','Chalet','Bank','Fortress','Border','Lair','Nighthaven Labs','Villa','Kafe'];
+
+export function updatePool(run) {
+    const replacements={Consulate:'Fortress',Skyscraper:'Villa'};
+    for (const team of run.teams) {
+        for (const [old,name] of Object.entries(replacements)) {
+            team.strengths[name] ??= Math.round(team.rating + ((team.pool??85)-85)*.15);
+        }
+    }
+    for (const m of run.queue) {
+        if (m.live || !m.pool) continue;
+        const selected=[...m.bans.flat(),...(m.picks ?? [])];
+        if (selected.some(name=>replacements[name])) {
+            m.pool=[...maps];
+            m.bans=[];
+            delete m.picks;
+            m.poolChanged=true;
+        } else m.pool=m.pool.map(name=>replacements[name] ?? name);
+    }
+}
 
 export function effectiveRating(player) {
     const overall = player?.rating ?? 85;
@@ -18,6 +37,7 @@ function opponentTeam({ roster, ...team }) {
 
 // Preserve the draw, map variation, results and clock in existing saves.
 export function refreshStrengths(run, data) {
+    updatePool(run);
     const event = data.events.find(e => e.name === run.name);
     if (!event) return;
     const teams = [lineup(data), ...event.teams.map(opponentTeam)];
